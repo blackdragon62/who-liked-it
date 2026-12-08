@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -72,7 +72,7 @@ a{color:var(--cy)}
 <body>
 <div class="band">
   <header><h1>Who Liked It?</h1><div id="hdr"></div></header>
-  <main id="app"><p class="mute">Loading…</p></main>
+  <main id="app"><p class="mute">Chargement…</p></main>
 </div>
 
 <script src="firebase-config.js"></script>
@@ -82,19 +82,25 @@ a{color:var(--cy)}
 const FB='https://www.gstatic.com/firebasejs/10.12.2/';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const KINDS={liked:'Liked',saved:'Saved',reposted:'Reposted'};
+const KINDS={liked:'Liké',saved:'Favori',reposted:'Reposté'};
+const VERB={liked:'a liké',saved:'a mis en favori',reposted:'a reposté'};
+const YOU={liked:'l’as liké',saved:'l’as mis en favori',reposted:'l’as reposté'};
 const COLS=['#25f4ee','#fe2c55','#ffc83d','#9b8cff','#4ade80','#fb923c','#f472b6','#60a5fa'];
 const ICON={liked:'<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>',saved:'<path d="M6 3h12v18l-6-4-6 4z"/>',reposted:'<path d="M7 7h9l-2-2 1.4-1.4L20 8l-4.6 4.4L14 11l2-2H7v4H5V9a2 2 0 0 1 2-2zm10 10H8l2 2-1.4 1.4L4 16l4.6-4.4L10 13l-2 2h9v-4h2v4a2 2 0 0 1-2 2z"/>'};
 const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+const nf=n=>Number(n||0).toLocaleString('fr-FR');
 
-let db=null,me=null,code=ls.get('wli-code'),size=15,kind='liked',err='',bootErr='';
+let db=null,me=null,code=ls.get('wli-code'),size=15,err='',bootErr='';
 let G=null,P={},V={},VO={},subs=[],booted=false;
 let AUTH=null,account_={anon:true,name:''};
 let acc=null,accOpen=false,accMsg='',busy=false,forceKind='',solo=null;
-let watched={},playerErr={},curKey='',lastStage='';
+let repicking=null,watched={},playerErr={},curKey='',curUrl='',lastStage='',pickingFor='',hostTimer=null;
 try{acc=JSON.parse(ls.get('wli-acc')||'null')}catch(e){acc=null}
+const poolOf=a=>Object.keys(KINDS).flatMap(k=>(a?.[k]||[]).map(u=>({u,k})));
+const poolSize=a=>poolOf(a).length;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 
-/* ---------- TikTok export parsing ---------- */
+/* ---------- lecture des fichiers TikTok ---------- */
 const URLRE=/https:\/\/(?:[a-z0-9-]+\.)*tiktokv?\.com\/[^\s"'<>\\]+/gi;
 const kindOf=s=>{s=String(s).toLowerCase();return /repost/.test(s)?'reposted':/favou?rite|collect/.test(s)?'saved':/\blike|^like/.test(s)?'liked':null};
 const clean=u=>u.replace(/[),.;]+$/,'');
@@ -124,7 +130,7 @@ async function readExport(files,forced){
   const items=[];
   for(const file of files){
     if(/\.zip$/i.test(file.name)||/zip/.test(file.type)){
-      if(!window.JSZip)throw new Error('Could not open .zip files here. Unzip it and pick the .txt files inside.');
+      if(!window.JSZip)throw new Error('Impossible d’ouvrir le .zip ici. Décompresse-le et choisis les fichiers .txt dedans.');
       const z=await JSZip.loadAsync(file);
       for(const f of Object.values(z.files))if(!f.dir&&/\.(json|txt)$/i.test(f.name))items.push({name:f.name,text:await f.async('string')});
     }else items.push({name:file.name,text:await file.text()});
@@ -142,21 +148,42 @@ async function readExport(files,forced){
   return out;
 }
 
-/* ---------- TikTok player ---------- */
+/* ---------- lecteur TikTok ---------- */
 const playerSrc=id=>`https://www.tiktok.com/player/v1/${id}?autoplay=1&loop=0&rel=0&description=1&music_info=1&controls=1&progress_bar=1&play_button=1&volume_control=1&fullscreen_button=1`;
-function playerHTML(url){return `<div class="player"><iframe id="tt" src="${esc(playerSrc(vidId(url)))}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen title="TikTok video"></iframe></div>`}
+function playerHTML(url){return `<div class="player"><iframe id="tt" src="${esc(playerSrc(vidId(url)))}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen title="Vidéo TikTok"></iframe></div>`}
 function send(type){const f=$('#tt');try{f&&f.contentWindow.postMessage({type,value:null,'x-tiktok-player':true},'*')}catch(e){}}
 window.addEventListener('message',e=>{
   let host='';try{host=new URL(e.origin).hostname}catch(x){return}
   if(!/(^|\.)tiktok\.com$/.test(host))return;
   let d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(x){return}}
   if(!d||!curKey)return;
-  if(d.type==='onStateChange'&&d.value===0){finishVideo(curKey)}
-  else if(d.type==='onPlayerError'){playerErr[curKey]=true;lastStage='';render()}
+  if(d.type==='onStateChange'&&d.value===0)finishVideo(curKey);
+  else if(d.type==='onPlayerError')badVideo();
 });
 function finishVideo(key){if(watched[key])return;watched[key]=true;lastStage='';render()}
 
-/* show(): keeps the left side (video) untouched when it hasn't changed, so the video doesn't restart */
+/* vidéo supprimée ou privée : on la retire de ta liste et on passe à une autre */
+let fixing=false;
+async function badVideo(){
+  const key=curKey,url=curUrl;if(!key||fixing)return;fixing=true;
+  playerErr[key]=true;
+  await dropFromPool(url);
+  if(solo&&!G){
+    const pool=poolOf(acc).filter(x=>!solo.list.some(y=>y.u===x.u)&&solo.kinds.includes(x.k));
+    if(pool.length)solo.list[solo.i]=shuffle(pool)[0];else solo.list.splice(solo.i,1);
+  }else if(G&&G.host===me&&G.phase==='play'){
+    await repick(G.round,G.order.slice(0,G.round));
+  }
+  fixing=false;lastStage='';render();
+}
+async function dropFromPool(url){
+  if(!acc||!poolOf(acc).some(x=>x.u===url))return;
+  const body={...acc};for(const k of Object.keys(KINDS))body[k]=(acc[k]||[]).filter(u=>u!==url);
+  body.removed=(acc.removed||0)+1;
+  await persistAcc(body).catch(()=>{});
+}
+
+/* show() garde la vidéo à gauche intacte si elle ne change pas, pour qu'elle ne redémarre pas */
 function show(stage,side){
   if(lastStage===stage&&$('#stage')&&$('#side')){$('#side').innerHTML=side;return}
   lastStage=stage;app.innerHTML=`<div class="grid"><div id="stage">${stage}</div><div id="side">${side}</div></div>`;
@@ -164,7 +191,7 @@ function show(stage,side){
 
 const app=$('#app'),hdr=$('#hdr');
 const col=id=>{let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))>>>0;return COLS[h%COLS.length]};
-const name=id=>P[id]?.name||'Someone';
+const name=id=>P[id]?.name||'Quelqu’un';
 const av=id=>`<span class="av" style="background:${col(id)}">${esc(name(id).slice(0,1).toUpperCase())}</span>`;
 const players=()=>Object.keys(P).sort((a,b)=>(P[a].joined||0)-(P[b].joined||0));
 
@@ -182,86 +209,90 @@ function scores(){
 }
 
 function render(){
-  const keep={};document.querySelectorAll('#app input[id]:not([type=file])').forEach(i=>keep[i.id]=i.value);
+  const keep={};document.querySelectorAll('#app input[id]:not([type=file]):not([type=password])').forEach(i=>keep[i.id]=i.value);
   const focus=document.activeElement?.id;
-  hdr.innerHTML=`<div class="row">${G?`<span class="code">Code <b>${esc(code)}</b></span>`:''}${booted?`<button class="ghost" id="acctBtn" style="min-height:40px;padding:8px 14px"><svg viewBox="0 0 24 24" width="18" height="18" fill="var(--pk)"><path d="M16 3c.4 2.4 2 4 4.5 4.2v3.3a8 8 0 0 1-4.5-1.4v6.6A6 6 0 1 1 10 9.8v3.4a2.7 2.7 0 1 0 2.7 2.7V3z"/></svg>${!account_.anon?esc(account_.name):acc?.handle?'@'+esc(acc.handle):acc?'My TikTok':'Account'}</button>`:''}</div>`;
+  hdr.innerHTML=`<div class="row">${G?`<span class="code">Code <b>${esc(code)}</b></span>`:''}${booted?`<button class="ghost" id="acctBtn" style="min-height:40px;padding:8px 14px"><svg viewBox="0 0 24 24" width="18" height="18" fill="var(--pk)"><path d="M16 3c.4 2.4 2 4 4.5 4.2v3.3a8 8 0 0 1-4.5-1.4v6.6A6 6 0 1 1 10 9.8v3.4a2.7 2.7 0 1 0 2.7 2.7V3z"/></svg>${!account_.anon?esc(account_.name):acc?.handle?'@'+esc(acc.handle):'Compte'}</button>`:''}</div>`;
   $('#acctBtn')&&($('#acctBtn').onclick=()=>{accOpen=!accOpen;accMsg='';lastStage='';render()});
-  if(!booted){app.innerHTML='<p class="mute">Connecting…</p>';lastStage='';return}
+  if(!booted){app.innerHTML='<p class="mute">Connexion…</p>';lastStage='';return}
   if(accOpen){curKey='';lastStage='';account()}
   else if(solo){soloView()}
-  else if(!db){curKey='';lastStage='';app.innerHTML=`<div class="panel" style="max-width:640px"><h2>Multiplayer isn’t set up yet</h2><p class="mute">${esc(bootErr||'Firebase is not configured.')}</p><p class="small">Fill in <b>firebase-config.js</b> (see the setup guide). Solo mode still works.</p><button id="solo2">Play solo</button></div>`;$('#solo2').onclick=startSolo}
+  else if(!db){curKey='';lastStage='';app.innerHTML=`<div class="panel" style="max-width:640px"><h2>Le multijoueur n’est pas encore prêt</h2><p class="mute">${esc(bootErr||'Firebase n’est pas configuré.')}</p><p class="small">Le mode solo marche quand même.</p><button id="solo2">Jouer en solo</button></div>`;$('#solo2').onclick=startSolo}
   else if(!G){curKey='';lastStage='';home()}
   else if(!P[me]){curKey='';lastStage='';joinName()}
-  else ({collect,play:round,reveal:round,end}[G.phase]||collect)();
-  for(const [id,v] of Object.entries(keep)){const i=document.getElementById(id);if(i&&i.type!=='file'&&!i.value)i.value=v}
-  if(focus&&document.getElementById(focus)&&document.getElementById(focus).tagName==='INPUT')document.getElementById(focus).focus();
+  else ({lobby,pick:round,play:round,reveal:round,end}[G.phase]||lobby)();
+  for(const [id,v] of Object.entries(keep)){const i=document.getElementById(id);if(i&&!i.value)i.value=v}
+  const f=focus&&document.getElementById(focus);if(f&&f.tagName==='INPUT')f.focus();
+  if(G&&db)hostDuties();
+  if(G&&db)pickerDuties();
 }
 
 function home(){
+  const n=poolSize(acc);
   app.innerHTML=`<div class="grid">
    <div class="panel">
-    <h2>Start a game</h2>
-    <p class="mute small">Everyone adds TikToks they liked, saved or reposted. Each video plays on every phone, then you vote on whose it is.</p>
-    <label for="nm">Your name</label><input id="nm" maxlength="18" autocomplete="nickname" value="${esc(ls.get('wli-name')||'')}">
-    <label>How many videos?</label>
+    <h2>Lancer une partie</h2>
+    <p class="mute small">À chaque manche, le jeu pioche au hasard une vidéo dans les likes, favoris ou reposts d’un joueur. Elle passe sur tous les téléphones, puis tout le monde vote : à qui elle est ?</p>
+    ${n?`<p class="small">Tes vidéos : <b>${nf(n)}</b> prêtes à être piochées.</p>`:`<div class="note">Connecte d’abord ton TikTok (bouton en haut à droite) pour que tes vidéos soient dans la partie.</div>`}
+    <label for="nm">Ton prénom</label><input id="nm" maxlength="18" autocomplete="nickname" value="${esc(ls.get('wli-name')||account_.name||'')}">
+    <label>Combien de vidéos ?</label>
     <div class="seg">${[5,15,25,50].map(n=>`<button data-size="${n}" aria-pressed="${n===size}">${n}</button>`).join('')}</div>
-    <button class="pink" id="create" style="width:100%">Create game</button>
-    <button class="ghost" id="solo" style="width:100%;margin-top:10px">Play solo</button>
-    <div class="or">or join one</div>
-    <label for="jc">Game code</label><input id="jc" maxlength="4" style="text-transform:uppercase;letter-spacing:.2em" autocomplete="off">
-    <button class="ghost" id="join" style="width:100%">Join</button>
+    <button class="pink" id="create" style="width:100%">Créer une partie</button>
+    <button class="ghost" id="solo" style="width:100%;margin-top:10px">Jouer en solo</button>
+    <div class="or">ou rejoindre une partie</div>
+    <label for="jc">Code de la partie</label><input id="jc" maxlength="4" style="text-transform:uppercase;letter-spacing:.2em" autocomplete="off">
+    <button class="ghost" id="join" style="width:100%">Rejoindre</button>
     <p class="err">${esc(err)}</p>
    </div>
-   <div>${phoneCard({num:'How it works',kind:'saved',big:'?',sub:'Someone saved this video. Was it Léa, Max or you?'})}
+   <div>${phoneCard({num:'Comment ça marche',kind:'saved',big:'?',sub:'Quelqu’un a mis cette vidéo en favori. C’est Léa, Max ou toi ?'})}
     <ol class="mute small" style="max-width:360px;margin:16px auto 0;padding-left:20px">
-     <li>Send this website’s link to your friends.</li>
-     <li>Connect your TikTok files, or paste links (TikTok: Share, then Copy link).</li>
-     <li>Each video plays on every phone. When it ends, you vote. +100 for a right guess, +50 to the owner for each player fooled.</li>
+     <li>Envoie le lien du site à tes potes.</li>
+     <li>Chacun connecte son TikTok une fois (fichiers Like List, Favorite Videos…).</li>
+     <li>La vidéo passe sur tous les téléphones. À la fin, on vote. +100 pour une bonne réponse, +50 au propriétaire pour chaque joueur piégé.</li>
     </ol></div></div>`;
   app.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{size=+b.dataset.size;render()});
   $('#create').onclick=create;$('#solo').onclick=startSolo;$('#join').onclick=()=>join($('#jc').value);
 }
 
+/* ---------- compte ---------- */
 function account(){
-  const n=k=>(acc?.[k]||[]).length,has=acc&&n('liked')+n('saved')+n('reposted')>0;
+  const n=k=>(acc?.[k]||[]).length,has=acc&&poolSize(acc)>0;
   app.innerHTML=`<div class="grid">
    <div class="panel">
-    <h2>My account</h2>
-    ${!db?`<p class="mute small">Accounts need the online part (Firebase). For now your videos are saved on this phone.</p>`
-    :account_.anon?`<p class="mute small">Make an account to keep your videos and find them again on any phone.</p>
-      <label for="un">Username</label><input id="un" maxlength="20" autocomplete="username" autocapitalize="none">
-      <label for="pw">Password</label><input id="pw" type="password" maxlength="64" autocomplete="current-password">
-      <div class="row" style="margin-bottom:18px"><button class="pink" id="mk" ${busy?'disabled':''}>Create account</button><button class="ghost" id="li" ${busy?'disabled':''}>Log in</button></div>`
-    :`<div class="note" style="background:#25f4ee14;border-color:#25f4ee55;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="flex:1">Signed in as <b>${esc(account_.name)}</b>. Your videos are saved to your account.</span><button class="ghost" id="lo" style="min-height:38px;padding:6px 12px">Log out</button></div>`}
-    <h2 style="margin-top:6px">My TikTok</h2>
-    <p class="mute small">Who Liked It keeps your liked, saved and reposted videos and can deal random ones into any game.</p>
-    <label for="h">TikTok username</label><input id="h" maxlength="30" placeholder="@yourname" autocomplete="off" value="${esc(acc?.handle?'@'+acc.handle:'')}">
-    <label for="f">${has?'Add or update TikTok files':'Your TikTok files (.txt, .zip or .json)'}</label>
+    <h2>Mon compte</h2>
+    ${!db?`<p class="mute small">Les comptes ont besoin de la partie en ligne. Pour l’instant, tes vidéos sont gardées sur ce téléphone.</p>`
+    :account_.anon?`<p class="mute small">Crée un compte pour garder tes vidéos et les retrouver sur n’importe quel téléphone.</p>
+      <label for="un">Nom d’utilisateur</label><input id="un" maxlength="20" autocomplete="username" autocapitalize="none">
+      <label for="pw">Mot de passe</label><input id="pw" type="password" maxlength="64" autocomplete="current-password">
+      <div class="row" style="margin-bottom:18px"><button class="pink" id="mk" ${busy?'disabled':''}>Créer un compte</button><button class="ghost" id="li" ${busy?'disabled':''}>Se connecter</button></div>`
+    :`<div class="note" style="background:#25f4ee14;border-color:#25f4ee55;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="flex:1">Connecté en tant que <b>${esc(account_.name)}</b>. Tes vidéos sont enregistrées sur ton compte.</span><button class="ghost" id="lo" style="min-height:38px;padding:6px 12px">Se déconnecter</button></div>`}
+    <h2 style="margin-top:6px">Mon TikTok</h2>
+    <label for="h">Pseudo TikTok</label><input id="h" maxlength="30" placeholder="@tonpseudo" autocomplete="off" value="${esc(acc?.handle?'@'+acc.handle:'')}">
+    <label for="f">${has?'Ajouter ou mettre à jour des fichiers TikTok':'Tes fichiers TikTok (.txt, .zip ou .json)'}</label>
     <input id="f" type="file" multiple accept=".zip,.json,.txt,application/zip,application/json,text/plain">
-    <p class="mute small" style="margin:-6px 0 12px">You can pick several .txt files at once, like Like List.txt and Favorite Videos.txt.</p>
-    <label>These files are</label>
+    <p class="mute small" style="margin:-6px 0 12px">Tu peux en ajouter un par un : les vidéos s’ajoutent à celles déjà enregistrées.</p>
+    <label>Ces fichiers sont</label>
     <div class="seg">${[['','Auto'],...Object.entries(KINDS)].map(([k,l])=>`<button data-fk="${k}" aria-pressed="${k===forceKind}">${l}</button>`).join('')}</div>
-    <div class="row"><button class="pink" id="save" ${busy?'disabled':''}>${busy?'Reading file…':has?'Save':'Connect'}</button><button class="ghost" id="back">Back</button></div>
+    <div class="row"><button class="pink" id="save" ${busy?'disabled':''}>${busy?'Lecture…':'Enregistrer'}</button><button class="ghost" id="back">Retour</button></div>
     <p class="err">${esc(accMsg)}</p>
-    ${has?`<div class="seg k" style="margin-top:6px">${Object.keys(KINDS).map(k=>`<div class="panel" style="padding:12px;text-align:center"><div class="score" style="font-size:24px;color:var(${k==='liked'?'--pk':k==='saved'?'--am':'--cy'})">${n(k)}</div><div class="small mute">${KINDS[k]}</div></div>`).join('')}</div>
-    <p class="mute small">Connected ${acc.imported?new Date(acc.imported).toLocaleDateString():''}.</p>
-    <button class="ghost" id="disc">Disconnect and forget my videos</button>`:''}
+    ${has?`<div class="seg k" style="margin-top:6px">${Object.keys(KINDS).map(k=>`<div class="panel" style="padding:12px;text-align:center"><div class="score" style="font-size:22px;color:var(${k==='liked'?'--pk':k==='saved'?'--am':'--cy'})">${nf(n(k))}</div><div class="small mute">${KINDS[k]}</div></div>`).join('')}</div>
+    ${acc.removed?`<p class="mute small">${nf(acc.removed)} vidéo${acc.removed>1?'s supprimées retirées':' supprimée retirée'} automatiquement.</p>`:''}
+    <button class="ghost" id="disc">Effacer toutes mes vidéos</button>`:''}
    </div>
    <div class="panel">
-    <h2>Get your files from TikTok</h2>
-    <p class="small">TikTok doesn’t let games sign in and read your likes directly, so you link it with the data file TikTok gives you.</p>
+    <h2>Récupérer tes fichiers TikTok</h2>
+    <p class="small">TikTok ne laisse aucun site lire tes likes directement, alors on passe par le fichier que TikTok te donne.</p>
     <ol class="small" style="padding-left:20px">
-     <li>In TikTok, open Profile, tap ☰, then <b>Settings and privacy</b>.</li>
-     <li>Go to <b>Account</b>, then <b>Download your data</b>.</li>
-     <li>Request the file (TXT or JSON). It can take from a few minutes to a few days.</li>
-     <li>When it’s ready, download it and pick the files here.</li>
+     <li>Dans TikTok : Profil, ☰, puis <b>Paramètres et confidentialité</b>.</li>
+     <li><b>Compte</b>, puis <b>Télécharger tes données</b>.</li>
+     <li>Demande le fichier (TXT ou JSON). Ça peut prendre de quelques minutes à quelques jours.</li>
+     <li>Quand il est prêt, télécharge-le et choisis les fichiers ici (Like List, Favorite Videos…).</li>
     </ol>
-    <p class="mute small">${account_.anon?'Without an account, your list stays on this phone only.':'Your list is saved to your account, and only you can read it.'} A link is shown to the other players only when it comes up in a game.</p>
+    <p class="mute small">${account_.anon?'Sans compte, ta liste reste seulement sur ce téléphone.':'Ta liste est sur ton compte, et toi seul peux la lire.'} Une vidéo n’est montrée aux autres que quand elle tombe dans une partie. Les vidéos supprimées sont retirées toutes seules quand elles tombent en jeu.</p>
    </div></div>`;
   $('#back').onclick=()=>{accOpen=false;accMsg='';render()};
   $('#save').onclick=saveAccount;
   app.querySelectorAll('[data-fk]').forEach(b=>b.onclick=()=>{forceKind=b.dataset.fk;app.querySelectorAll('[data-fk]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
-  $('#disc')&&($('#disc').onclick=async()=>{await persistAcc(null).catch(()=>{});accMsg='Disconnected.';render()});
+  $('#disc')&&($('#disc').onclick=async()=>{await persistAcc(null).catch(()=>{});accMsg='Vidéos effacées.';render()});
   $('#mk')&&($('#mk').onclick=()=>signUpIn('new'));
   $('#li')&&($('#li').onclick=()=>signUpIn('login'));
   $('#lo')&&($('#lo').onclick=logOut);
@@ -269,97 +300,97 @@ function account(){
 async function saveAccount(){
   const handle=$('#h').value.trim().replace(/^@+/,'').replace(/[^A-Za-z0-9_.]/g,'').slice(0,24);
   const files=[...$('#f').files],file=files.length>0;
-  const body={handle,imported:acc?.imported||0,liked:acc?.liked||[],saved:acc?.saved||[],reposted:acc?.reposted||[]};
+  const body={handle,imported:acc?.imported||0,removed:acc?.removed||0,liked:acc?.liked||[],saved:acc?.saved||[],reposted:acc?.reposted||[]};
   if(file){
     busy=true;accMsg='';render();
     try{
       const out=await readExport(files,forceKind||null);
-      const found={};for(const k of Object.keys(KINDS)){found[k]=out[k].size;if(out[k].size)body[k]=[...new Set([...out[k],...body[k]])].slice(0,1500)}
+      const found={};for(const k of Object.keys(KINDS)){found[k]=out[k].size;if(out[k].size)body[k]=[...new Set([...out[k],...body[k]])].slice(0,4000)}
       body.imported=Date.now();
       const tot=found.liked+found.saved+found.reposted;
-      if(!tot){busy=false;accMsg=out.unknown.length?`Found links in ${out.unknown.join(', ')} but couldn’t tell if they’re liked, saved or reposted. Pick the right type under “These files are” and try again.`:'No TikTok video links found in that file.';return render()}
-      accMsg=`Found ${found.liked} liked, ${found.saved} saved and ${found.reposted} reposted videos.`+(out.unknown.length?` Skipped ${out.unknown.join(', ')}: pick its type above and add it on its own.`:'');
-    }catch(e){busy=false;accMsg=e?.message||'Could not read that file.';return render()}
+      if(!tot){busy=false;accMsg=out.unknown.length?`J’ai trouvé des liens dans ${out.unknown.join(', ')} mais je ne sais pas si ce sont des likes, des favoris ou des reposts. Choisis le bon type dans « Ces fichiers sont » et réessaie.`:'Aucun lien de vidéo TikTok trouvé dans ce fichier.';return render()}
+      accMsg=`Trouvé : ${nf(found.liked)} likes, ${nf(found.saved)} favoris, ${nf(found.reposted)} reposts.`+(out.unknown.length?` Ignoré : ${out.unknown.join(', ')} (choisis son type et ajoute-le seul).`:'');
+    }catch(e){busy=false;accMsg=e?.message||'Impossible de lire ce fichier.';return render()}
     busy=false;
-  }else if(!acc&&!handle){accMsg='Add your username or pick your TikTok files.';return render()}
-  try{await persistAcc(body);if(!file)accMsg='Saved.'}catch(e){accMsg='Saved on this phone, but could not save to your account: '+(e.code||'error')}
-  if(G&&P[me])gref().collection('players').doc(me).update({handle}).catch(()=>{});
+  }else if(!acc&&!handle){accMsg='Mets ton pseudo ou choisis tes fichiers TikTok.';return render()}
+  try{await persistAcc(body);if(!file)accMsg='Enregistré.'}catch(e){accMsg='Enregistré sur ce téléphone, mais pas sur ton compte : '+(e.code||'erreur')}
   render();
 }
-async function deal(n){
-  const used=new Set(Object.values(V).map(v=>v.url));
-  const pool=Object.keys(KINDS).flatMap(k=>(acc?.[k]||[]).map(u=>({u,k}))).filter(x=>!used.has(x.u));
-  shuffle(pool);
-  for(const x of pool.slice(0,n))await gref().collection('videos').add({owner:me,url:x.u,kind:x.k,added:Date.now()}).catch(()=>{});
+async function persistAcc(body){
+  acc=body;
+  try{body?localStorage.setItem('wli-acc',JSON.stringify(body)):localStorage.removeItem('wli-acc')}catch(e){}
+  if(G&&P[me])gref().collection('players').doc(me).update({pool:poolSize(body),handle:body?.handle||''}).catch(()=>{});
+  if(db&&!account_.anon)await db.doc('users/'+me).set({acc:body||null});
 }
-const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 
-/* ---------- watching screen (shared by multiplayer and solo) ---------- */
-function watchSide(title,sub){
+/* ---------- écran pendant la vidéo (multi et solo) ---------- */
+function watchSide(title,sub,extra=''){
   return `<div class="panel">
     <h2>${esc(title)}</h2><p class="mute small">${esc(sub)}</p>
-    <div class="row" style="margin-bottom:10px"><button class="ghost" id="snd">Sound on</button><button class="pink" id="skip">Skip to vote</button></div>
-    <p class="mute small">The vote opens by itself when the video ends. No sound? Tap the video once.</p>
-   </div>`;
+    <div class="row" style="margin-bottom:10px"><button class="ghost" id="snd">Activer le son</button><button class="pink" id="skip">Passer au vote</button></div>
+    <p class="mute small">Le vote s’ouvre tout seul à la fin de la vidéo. Pas de son ? Touche la vidéo une fois.</p>
+    <button class="ghost" id="bad" style="min-height:38px;padding:6px 12px">La vidéo ne marche pas</button>
+    ${extra}</div>`;
 }
 function bindWatch(key){
   $('#snd')&&($('#snd').onclick=()=>{send('unMute');send('play')});
   $('#skip')&&($('#skip').onclick=()=>finishVideo(key));
+  $('#bad')&&($('#bad').onclick=badVideo);
 }
 const canPlay=(key,url)=>!!vidId(url)&&!playerErr[key];
 
 /* ---------- solo ---------- */
 function startSolo(){
-  const pool=Object.keys(KINDS).flatMap(k=>(acc?.[k]||[]).map(u=>({u,k})));
+  const pool=poolOf(acc);
   const kinds=Object.keys(KINDS).filter(k=>(acc?.[k]||[]).length);
-  if(!pool.length){accOpen=true;accMsg='Solo mode uses your own TikTok videos. Connect your files first.';return render()}
-  if(kinds.length<2){err='Solo needs at least two kinds of videos (for example liked and saved). Add another TikTok file in Connect TikTok.';return render()}
+  if(!pool.length){accOpen=true;accMsg='Le mode solo utilise tes propres vidéos TikTok. Connecte d’abord tes fichiers.';return render()}
+  if(kinds.length<2){err='Le solo a besoin d’au moins deux types de vidéos (par exemple likes et favoris). Ajoute un autre fichier TikTok.';return render()}
   solo={list:shuffle(pool).slice(0,size),i:0,answers:[],kinds,id:Date.now()};err='';render();
 }
 function soloView(){
   const {list,i,answers,kinds}=solo;
-  const right=answers.filter((a,n)=>a===list[n].k).length;
-  let streak=0;for(let n=answers.length-1;n>=0&&answers[n]===list[n].k;n--)streak++;
+  const right=answers.filter((a,n)=>list[n]&&a===list[n].k).length;
+  let streak=0;for(let n=answers.length-1;n>=0&&list[n]&&answers[n]===list[n].k;n--)streak++;
   if(i>=list.length){
     curKey='';
     const by=kinds.map(k=>{const idx=list.map((x,n)=>x.k===k?n:-1).filter(n=>n>=0);return {k,t:idx.length,r:idx.filter(n=>answers[n]===k).length}});
-    const pct=Math.round(right/list.length*100);
-    show(phoneCard({num:'Solo run finished',kind:kinds[0],big:pct+'%',sub:pct>=80?'You really know your own feed.':pct>=50?'Not bad. Your thumb has a mind of its own.':'Who is even running this account?'}),
-     `<div class="panel"><h2>${right} of ${list.length} right</h2>
+    const pct=list.length?Math.round(right/list.length*100):0;
+    show(phoneCard({num:'Partie solo terminée',kind:kinds[0],big:pct+'%',sub:pct>=80?'Tu connais ton fil par cœur.':pct>=50?'Pas mal. Ton pouce a sa propre vie.':'Qui gère ce compte, sérieux ?'}),
+     `<div class="panel"><h2>${right} sur ${list.length}</h2>
       <p class="score" style="font-size:28px;margin-bottom:14px">${right*100} pts</p>
-      <ul class="list">${by.map(b=>`<li><span class="tag b-${b.k}">${KINDS[b.k]}</span><span class="grow">${b.r} of ${b.t} spotted</span></li>`).join('')}</ul>
-      <div class="row"><button class="pink" id="again">Play again</button><button class="ghost" id="quit">Back</button></div></div>`);
+      <ul class="list">${by.map(b=>`<li><span class="tag b-${b.k}">${KINDS[b.k]}</span><span class="grow">${b.r} sur ${b.t} trouvés</span></li>`).join('')}</ul>
+      <div class="row"><button class="pink" id="again">Rejouer</button><button class="ghost" id="quit">Retour</button></div></div>`);
     $('#again').onclick=startSolo;$('#quit').onclick=()=>{solo=null;render()};
     return;
   }
-  const cur=list[i],ans=answers[i],key=`s${solo.id}-${i}`;curKey=key;
+  const cur=list[i],ans=answers[i],key=`s${solo.id}-${i}-${cur.u}`;curKey=key;curUrl=cur.u;
+  const quit=`<button class="ghost" id="quit" style="margin-top:10px">Quitter</button>`;
   if(!watched[key]&&canPlay(key,cur.u)&&!ans){
-    show(playerHTML(cur.u),watchSide(`Video ${i+1} of ${list.length}`,'Did you like it, save it or repost it? Watch first.')+quitBtn());
+    show(playerHTML(cur.u),watchSide(`Vidéo ${i+1} sur ${list.length}`,'Tu l’as likée, mise en favori ou repostée ? Regarde d’abord.',quit));
     bindWatch(key);$('#quit').onclick=()=>{solo=null;render()};return;
   }
-  show(phoneCard({num:`Video ${i+1} of ${list.length}`,kind:ans?cur.k:null,sub:ans?(ans===cur.k?'Right! You remembered.':`Nope, you ${KINDS[cur.k].toLowerCase()} this one.`):'Did you like it, save it or repost it?',link:!canPlay(key,cur.u)&&/^https:\/\//.test(cur.u)?cur.u:'',replay:canPlay(key,cur.u)}),
+  show(phoneCard({num:`Vidéo ${i+1} sur ${list.length}`,kind:ans?cur.k:null,sub:ans?(ans===cur.k?'Bien vu, tu t’en souviens !':`Raté, tu ${YOU[cur.k]}.`):'Tu l’as likée, mise en favori ou repostée ?',link:!canPlay(key,cur.u)&&/^https:\/\//.test(cur.u)?cur.u:'',replay:canPlay(key,cur.u)}),
    `<div class="panel">
-    <h2>${ans?(ans===cur.k?'Correct':'Not quite'):'What did you do with it?'}</h2>
-    <p class="mute small">+100 for each right answer.</p>
+    <h2>${ans?(ans===cur.k?'Bonne réponse':'Pas tout à fait'):'Qu’est-ce que tu en as fait ?'}</h2>
+    <p class="mute small">+100 par bonne réponse.</p>
     <div class="seg" style="grid-template-columns:repeat(${kinds.length},minmax(0,1fr))">${kinds.map(k=>`<button data-g="${k}" ${ans?'disabled':''} style="${ans&&k===cur.k?'opacity:1;background:var(--cy);color:#0c0c12;border-color:var(--cy)':ans===k?'opacity:1;background:var(--pk);color:#fff;border-color:var(--pk)':''}" aria-pressed="${ans===k}">${KINDS[k]}</button>`).join('')}</div>
-    ${ans?`<button class="pink" id="nx" style="width:100%">${i+1>=list.length?'See results':'Next video'}</button>`:''}
+    ${ans?`<button class="pink" id="nx" style="width:100%">${i+1>=list.length?'Voir le résultat':'Vidéo suivante'}</button>`:''}
     <ul class="list" style="margin-top:18px">
      <li><span class="grow">Score</span><span class="score">${right*100}</span></li>
-     <li><span class="grow">Streak</span><span class="score">${streak}</span></li>
-     <li><span class="grow">Right so far</span><span class="score">${right} / ${answers.length}</span></li>
-    </ul>${quitBtn()}</div>`);
+     <li><span class="grow">Série</span><span class="score">${streak}</span></li>
+     <li><span class="grow">Bonnes réponses</span><span class="score">${right} / ${answers.length}</span></li>
+    </ul>${quit}</div>`);
   app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{solo.answers[i]=b.dataset.g;render()});
   $('#nx')&&($('#nx').onclick=()=>{solo.i++;render()});
   $('#replay')&&($('#replay').onclick=()=>{watched[key]=false;lastStage='';render()});
   $('#quit').onclick=()=>{solo=null;render()};
 }
-const quitBtn=()=>`<button class="ghost" id="quit" style="margin-top:10px">${G?'Leave':'Quit'}</button>`;
 
 function joinName(){
-  app.innerHTML=`<div class="panel" style="max-width:460px"><h2>Join game ${esc(code)}</h2>
-   <label for="nm">Your name</label><input id="nm" maxlength="18" value="${esc(ls.get('wli-name')||'')}">
-   <div class="row"><button class="pink" id="go">Join</button><button class="ghost" id="leave">Back</button></div><p class="err">${esc(err)}</p></div>`;
-  $('#go').onclick=async()=>{const n=$('#nm').value.trim();if(!n){err='Type a name first.';return render()}await addMe(n)};
+  app.innerHTML=`<div class="panel" style="max-width:460px"><h2>Rejoindre la partie ${esc(code)}</h2>
+   <label for="nm">Ton prénom</label><input id="nm" maxlength="18" value="${esc(ls.get('wli-name')||account_.name||'')}">
+   <div class="row"><button class="pink" id="go">Rejoindre</button><button class="ghost" id="leave">Retour</button></div><p class="err">${esc(err)}</p></div>`;
+  $('#go').onclick=async()=>{const n=$('#nm').value.trim();if(!n){err='Écris ton prénom.';return render()}await addMe(n)};
   $('#leave').onclick=leave;
 }
 
@@ -368,157 +399,188 @@ function phoneCard({num,kind,big,sub,link,mine,replay}){
    <div class="num">${esc(num)}</div>
    ${big?`<div class="big">${esc(big)}</div>`:''}
    ${kind?`<span class="badge b-${kind}">${KINDS[kind].toUpperCase()}</span>`:`<span class="badge" style="background:#2c2c3a;color:#fff">? ? ?</span>`}
-   <p style="max-width:240px">${esc(sub)}</p>
-   ${replay?`<button class="ghost" id="replay">Watch again</button>`:''}
-   ${link?`<a class="btn pink" href="${esc(link)}" target="_blank" rel="noopener">Watch on TikTok ↗</a>`:''}
-   ${mine?`<p class="small" style="color:var(--am);margin-top:14px">This one is yours. Act natural.</p>`:''}
+   <p style="max-width:260px">${esc(sub)}</p>
+   ${replay?`<button class="ghost" id="replay">Revoir la vidéo</button>`:''}
+   ${link?`<a class="btn pink" href="${esc(link)}" target="_blank" rel="noopener">Voir sur TikTok ↗</a>`:''}
+   ${mine?`<p class="small" style="color:var(--am);margin-top:14px">C’est la tienne. Fais comme si de rien n’était.</p>`:''}
    <div class="rail">${Object.keys(ICON).map(k=>`<span class="${k===kind?'on':''}"><svg viewBox="0 0 24 24">${ICON[k]}</svg></span>`).join('')}</div>
   </div>`;
 }
 
-/* ---------- multiplayer screens ---------- */
-function collect(){
+/* ---------- multijoueur : salon ---------- */
+function lobby(){
   curKey='';lastStage='';
-  const mine=Object.entries(V).filter(([,v])=>v.owner===me);
-  const total=Object.keys(V).length,isHost=G.host===me,full=total>=G.count;
-  const pool=acc?(acc.liked||[]).length+(acc.saved||[]).length+(acc.reposted||[]).length:0;
-  const fair=Math.ceil(G.count/Math.max(1,players().length)),dn=Math.max(1,Math.min(G.count-total,fair-mine.length>0?fair-mine.length:1));
+  const isHost=G.host===me,ps=players(),withVids=ps.filter(p=>(P[p].pool||0)>0);
+  const mine=poolSize(acc);
   app.innerHTML=`<div class="grid">
    <div class="panel">
-    <h2>Add your videos</h2>
-    <p class="mute small">${total} of ${G.count} videos in.</p>
-    <div class="bar"><i style="width:${Math.min(100,total/G.count*100)}%"></i></div>
-    ${full?`<div class="note">The pile is full. Waiting for the host to start.</div>`:`
-    ${pool?`<div class="note" style="background:#25f4ee14;border-color:#25f4ee55"><p>Your TikTok is linked: ${pool} videos to pick from.</p><button id="deal">Deal ${dn} random video${dn===1?'':'s'} from my TikTok</button></div>`
-      :`<p class="small"><button class="ghost" id="link" style="min-height:40px;padding:8px 14px">Connect your TikTok</button> <span class="mute">to deal videos automatically, or paste links below.</span></p>`}
-    <label for="url">TikTok link</label><input id="url" inputmode="url" placeholder="https://www.tiktok.com/@…/video/…" autocomplete="off">
-    <div class="seg k">${Object.keys(KINDS).map(k=>`<button data-k="${k}" aria-pressed="${k===kind}">${KINDS[k]}</button>`).join('')}</div>
-    <button class="pink" id="add" style="width:100%">Add video</button><p class="err">${esc(err)}</p>`}
-    <h2 style="font-size:18px;margin-top:8px">Your videos (${mine.length})</h2>
-    ${mine.length?`<ul class="list">${mine.map(([id,v])=>`<li><span class="tag b-${v.kind}">${KINDS[v.kind]}</span><span class="grow small mute">${esc(v.url)}</span><button class="x" data-del="${esc(id)}" aria-label="Remove">×</button></li>`).join('')}</ul>`:`<p class="mute small">None yet. Others can't see your links until they're played.</p>`}
+    <h2>Salle d’attente</h2>
+    <p class="small">Partie en <b>${G.count}</b> vidéos. À chaque manche, le jeu pioche au hasard dans toute la liste d’un joueur.</p>
+    ${mine?`<div class="note" style="background:#25f4ee14;border-color:#25f4ee55">Tes <b>${nf(mine)}</b> vidéos sont dans la partie.</div>`
+      :`<div class="note">Tu n’as pas encore de vidéos. Tu peux jouer et voter, mais aucune de tes vidéos ne tombera. <button class="ghost" id="link" style="min-height:38px;padding:6px 12px;margin-top:8px">Connecter mon TikTok</button></div>`}
+    <p class="mute small">Tes potes ouvrent ce site et tapent le code <b style="color:var(--cy)">${esc(code)}</b>.</p>
+    ${isHost?`<button class="pink" id="start" style="width:100%" ${ps.length<2||!withVids.length?'disabled':''}>Lancer la partie</button>
+    <p class="mute small" style="margin-top:8px">Il faut au moins 2 joueurs, dont 1 avec ses vidéos TikTok.</p>`:`<p class="mute">L’hôte lance la partie.</p>`}
+    <button class="ghost" id="leave" style="margin-top:12px">Quitter la partie</button>
    </div>
    <div class="panel">
-    <h2>Players (${players().length})</h2>
-    <ul class="list">${players().map(p=>{const n=Object.values(V).filter(v=>v.owner===p).length;return `<li>${av(p)}<span class="grow">${esc(name(p))}${p===me?' (you)':''}${p===G.host?' · host':''}${P[p].handle?`<br><span class="small mute">@${esc(P[p].handle)}</span>`:''}</span><span class="small mute">${n} video${n===1?'':'s'}</span></li>`}).join('')}</ul>
-    <p class="mute small">Friends open this website and join with code <b style="color:var(--cy)">${esc(code)}</b>.</p>
-    ${isHost?`<button id="start" style="width:100%" ${total<2||players().length<2?'disabled':''}>Start with ${Math.min(total,G.count)} video${total===1?'':'s'}</button>
-    <p class="mute small" style="margin-top:8px">Needs at least 2 players and 2 videos.</p>`:`<p class="mute">The host starts the game.</p>`}
-    <button class="ghost" id="leave" style="margin-top:12px">Leave game</button>
+    <h2>Joueurs (${ps.length})</h2>
+    <ul class="list">${ps.map(p=>`<li>${av(p)}<span class="grow">${esc(name(p))}${p===me?' (toi)':''}${p===G.host?' · hôte':''}${P[p].handle?`<br><span class="small mute">@${esc(P[p].handle)}</span>`:''}</span><span class="small mute">${P[p].pool?nf(P[p].pool)+' vidéos':'pas de vidéos'}</span></li>`).join('')}</ul>
    </div></div>`;
-  app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;render()});
-  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>gref().collection('videos').doc(b.dataset.del).delete().catch(()=>{}));
-  $('#add')&&($('#add').onclick=addVideo);
-  $('#deal')&&($('#deal').onclick=e=>{e.target.disabled=true;deal(dn)});
   $('#link')&&($('#link').onclick=()=>{accOpen=true;render()});
-  $('#url')&&($('#url').onkeydown=e=>{if(e.key==='Enter')addVideo()});
   $('#start')&&($('#start').onclick=start);
   $('#leave').onclick=leave;
 }
 
+/* ---------- multijoueur : manches ---------- */
 function round(){
-  const r=G.round,vid=V[G.order[r]];
-  if(!vid){app.innerHTML=`<p class="mute">Loading video…</p>`;lastStage='';return}
-  const key=`g${code}-${G.started||0}-${r}`;curKey=key;
+  const r=G.round,vid=G.phase==='pick'?null:V[G.order[r]];
+  const sc=scores();
+  const scoreList=`<h2 style="font-size:18px;margin-top:22px">Scores</h2>
+    <ul class="list">${players().sort((a,b)=>sc[b]-sc[a]).map(p=>`<li>${av(p)}<span class="grow">${esc(name(p))}</span><span class="score">${sc[p]||0}</span></li>`).join('')}</ul>`;
+  if(!vid){
+    curKey='';
+    show(phoneCard({num:`Vidéo ${r+1} sur ${G.count}`,kind:null,sub:'Le jeu pioche une vidéo au hasard…'}),
+      `<div class="panel"><h2>Manche ${r+1}</h2><p class="mute">Préparez-vous, la vidéo arrive.</p>${scoreList}</div>`);
+    return;
+  }
+  const key=`g${code}-${G.started||0}-${r}-${G.order[r]}`;curKey=key;curUrl=vid.url;
   const reveal=G.phase==='reveal',isHost=G.host===me,mine=vid.owner===me;
   const vs=Object.values(VO).filter(x=>x.round===r&&x.voter!==vid.owner);
   const myVote=VO[`r${r}-${me}`]?.pick;
   const voters=players().filter(p=>p!==vid.owner),voted=new Set(vs.map(x=>x.voter));
-  const sc=scores();
-  const verb=KINDS[vid.kind].toLowerCase();
+  const verb=VERB[vid.kind];
   const playable=canPlay(key,vid.url);
-  const scoreList=`<h2 style="font-size:18px;margin-top:22px">Scores</h2>
-    <ul class="list">${players().sort((a,b)=>sc[b]-sc[a]).map(p=>`<li>${av(p)}<span class="grow">${esc(name(p))}${voted.has(p)&&!reveal?' ✓':''}</span><span class="score">${sc[p]||0}</span></li>`).join('')}</ul>`;
   if(!reveal&&playable&&!watched[key]){
-    show(playerHTML(vid.url),watchSide(`Video ${r+1} of ${G.order.length}`,mine?'This one is yours. Act natural.':`Someone ${verb} this. Whose is it?`)
-      +`<p class="mute small" style="margin-top:12px">${voted.size} of ${voters.length} voted.</p>`);
+    show(playerHTML(vid.url),watchSide(`Vidéo ${r+1} sur ${G.count}`,mine?'C’est la tienne. Fais comme si de rien n’était.':`Quelqu’un ${verb} cette vidéo. Qui ?`,
+      `<p class="mute small" style="margin-top:12px">${voted.size} sur ${voters.length} ont voté.</p>`));
     bindWatch(key);return;
   }
-  show(phoneCard({num:`Video ${r+1} of ${G.order.length}`,kind:vid.kind,big:reveal?name(vid.owner):'',sub:reveal?`${verb} this one.`:`Someone ${verb} this. Whose is it?`,link:!playable&&/^https:\/\//.test(vid.url)?vid.url:'',replay:playable,mine:mine&&!reveal}),
+  show(phoneCard({num:`Vidéo ${r+1} sur ${G.count}`,kind:vid.kind,big:reveal?name(vid.owner):'',sub:reveal?`${verb} cette vidéo.`:`Quelqu’un ${verb} cette vidéo. Qui ?`,link:!playable&&/^https:\/\//.test(vid.url)?vid.url:'',replay:playable,mine:mine&&!reveal}),
    `<div class="panel">
-    ${reveal?`<h2>It was ${esc(name(vid.owner))}!</h2>
-      <p class="mute small">${vs.filter(x=>x.pick===vid.owner).length} of ${vs.length} guessed right.</p>
-      <div class="chips" style="margin-bottom:18px">${players().map(p=>{const pk=vs.filter(x=>x.pick===p).map(x=>name(x.voter));return `<div class="chip ${p===vid.owner?'owner':''}">${av(p)}<span><span>${esc(name(p))}</span><br><span class="small mute">${pk.length?esc(pk.join(', ')):'no votes'}</span></span></div>`}).join('')}</div>`
-    :mine?`<h2>Shh, it's yours</h2><p class="mute">Everyone else is voting. ${voted.size} of ${voters.length} done.</p>`
-    :`<h2>Who ${esc(verb)} it?</h2><p class="mute small">Tap a player. You can change your vote until the reveal. ${voted.size} of ${voters.length} voted.</p>
-      <div class="chips" style="margin-bottom:18px">${players().map(p=>`<button class="chip" data-v="${esc(p)}" aria-pressed="${myVote===p}">${av(p)}${esc(name(p))}${p===me?' (me)':''}</button>`).join('')}</div>`}
-    ${isHost?(reveal?`<button class="pink" id="next" style="width:100%">${r+1>=G.order.length?'See final scores':'Next video'}</button>`:`<button id="rev" style="width:100%">Reveal${voted.size<voters.length?` (${voters.length-voted.size} still voting)`:''}</button>`):`<p class="mute small">${reveal?'Waiting for the host to go on.':'The answer shows once everyone has voted.'}</p>`}
+    ${reveal?`<h2>C’était ${esc(name(vid.owner))} !</h2>
+      <p class="mute small">${vs.filter(x=>x.pick===vid.owner).length} sur ${vs.length} ont trouvé.</p>
+      <div class="chips" style="margin-bottom:18px">${players().map(p=>{const pk=vs.filter(x=>x.pick===p).map(x=>name(x.voter));return `<div class="chip ${p===vid.owner?'owner':''}">${av(p)}<span><span>${esc(name(p))}</span><br><span class="small mute">${pk.length?esc(pk.join(', ')):'aucun vote'}</span></span></div>`}).join('')}</div>`
+    :mine?`<h2>Chut, c’est la tienne</h2><p class="mute">Les autres votent. ${voted.size} sur ${voters.length}.</p>`
+    :`<h2>Qui l’a ${vid.kind==='saved'?'mise en favori':vid.kind==='liked'?'likée':'repostée'} ?</h2><p class="mute small">Touche un joueur. Tu peux changer jusqu’à la révélation. ${voted.size} sur ${voters.length} ont voté.</p>
+      <div class="chips" style="margin-bottom:18px">${players().map(p=>`<button class="chip" data-v="${esc(p)}" aria-pressed="${myVote===p}">${av(p)}${esc(name(p))}${p===me?' (moi)':''}</button>`).join('')}</div>`}
+    ${isHost?(reveal?`<button class="pink" id="next" style="width:100%">${r+1>=G.count?'Voir les scores finaux':'Vidéo suivante'}</button>`:`<button id="rev" style="width:100%">Révéler${voted.size<voters.length?` (${voters.length-voted.size} n’ont pas voté)`:''}</button>`):`<p class="mute small">${reveal?'L’hôte passe à la suite.':'La réponse s’affiche quand tout le monde a voté.'}</p>`}
     ${scoreList}</div>`);
   app.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>vote(b.dataset.v));
   $('#replay')&&($('#replay').onclick=()=>{watched[key]=false;lastStage='';render()});
   $('#rev')&&($('#rev').onclick=()=>gref().update({phase:'reveal'}));
-  $('#next')&&($('#next').onclick=()=>gref().update(r+1>=G.order.length?{phase:'end'}:{round:r+1,phase:'play'}));
-  // auto-reveal: the host's phone reveals as soon as everyone has voted
-  if(isHost&&!reveal&&voters.length&&voted.size>=voters.length)gref().update({phase:'reveal'}).catch(()=>{});
+  $('#next')&&($('#next').onclick=next);
 }
 
 function end(){
   curKey='';
   const sc=scores(),order=players().sort((a,b)=>sc[b]-sc[a]),top=order[0];
-  show(phoneCard({num:`${G.order.length} videos played`,kind:'liked',big:name(top),sub:'knows the group best. Or has the most suspicious feed.'}),
-   `<div class="panel"><h2>Final scores</h2>
+  show(phoneCard({num:`${G.order.length} vidéos jouées`,kind:'liked',big:name(top),sub:'connaît le groupe par cœur. Ou a le fil le plus louche.'}),
+   `<div class="panel"><h2>Scores finaux</h2>
     <ul class="list podium">${order.map((p,i)=>`<li><b style="width:22px">${i+1}</b>${av(p)}<span class="grow">${esc(name(p))}</span><span class="score">${sc[p]||0}</span></li>`).join('')}</ul>
-    <div class="row">${G.host===me?`<button class="pink" id="again">Play again</button>`:''}<button class="ghost" id="leave">Leave</button></div></div>`);
+    <div class="row">${G.host===me?`<button class="pink" id="again">Rejouer</button>`:''}<button class="ghost" id="leave">Quitter</button></div></div>`);
   $('#again')&&($('#again').onclick=again);
   $('#leave').onclick=leave;
 }
 
-/* ---------- multiplayer actions ---------- */
+/* ---------- qui pioche la prochaine vidéo ---------- */
+function choosePicker(exclude=[]){
+  const cand=players().filter(p=>(P[p].pool||0)>0&&!exclude.includes(p));
+  if(!cand.length)return '';
+  const used={};G.order.forEach(id=>{const v=V[id];if(v)used[v.owner]=(used[v.owner]||0)+1});
+  const min=Math.min(...cand.map(p=>used[p]||0));
+  return shuffle(cand.filter(p=>(used[p]||0)===min))[0];
+}
+async function repick(r,order,exclude=[]){
+  const picker=choosePicker(exclude);
+  if(!picker){await gref().update({phase:'end',order}).catch(()=>{});return}
+  await gref().update({phase:'pick',round:r,order,picker,pickedAt:Date.now(),skip:exclude}).catch(()=>{});
+}
+// l'hôte surveille : si le joueur qui doit piocher ne répond pas en 8 s, il en choisit un autre
+function hostDuties(){
+  if(G.host!==me)return;
+  clearTimeout(hostTimer);
+  if(G.phase==='pick'){
+    const late=Date.now()-(G.pickedAt||0)>8000,gone=!P[G.picker]||!(P[G.picker].pool>0);
+    if((late||gone)&&repicking!==G.pickedAt){repicking=G.pickedAt;const ex=[...(G.skip||[]),G.picker].filter(Boolean);repick(G.round,G.order.slice(0,G.round),ex);return}
+    hostTimer=setTimeout(render,8500);
+  }
+  if(G.phase==='play'){
+    const vid=V[G.order[G.round]];if(!vid)return;
+    const voters=players().filter(p=>p!==vid.owner);
+    const voted=new Set(Object.values(VO).filter(x=>x.round===G.round&&x.voter!==vid.owner).map(x=>x.voter));
+    if(voters.length&&voters.every(p=>voted.has(p)))gref().update({phase:'reveal'}).catch(()=>{});
+  }
+}
+// le joueur choisi pioche au hasard dans toute sa liste
+async function pickerDuties(){
+  if(G.phase!=='pick'||G.picker!==me)return;
+  const tag=`${G.started}-${G.round}-${G.pickedAt}`;if(pickingFor===tag)return;pickingFor=tag;
+  const used=new Set(Object.values(V).map(v=>v.url));
+  const pool=poolOf(acc).filter(x=>!used.has(x.u)&&vidId(x.u));
+  if(!pool.length){gref().collection('players').doc(me).update({pool:0}).catch(()=>{});return}
+  const x=shuffle(pool)[0];
+  try{
+    const ref=await gref().collection('videos').add({owner:me,url:x.u,kind:x.k,round:G.round,added:Date.now()});
+    await gref().update({order:[...G.order.slice(0,G.round),ref.id],phase:'play'});
+  }catch(e){pickingFor=''}
+}
+
+/* ---------- actions multijoueur ---------- */
 const gref=()=>db.doc('games/'+code);
 async function create(){
-  const n=$('#nm').value.trim();if(!n){err='Type your name first.';return render()}
+  const n=$('#nm').value.trim();if(!n){err='Écris ton prénom.';return render()}
   const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=A[Math.floor(Math.random()*A.length)];
-  try{await db.doc('games/'+c).set({host:me,count:size,phase:'collect',order:[],round:0,created:Date.now()})}catch(e){err='Could not create the game: '+(e.code||e.message||'error');return render()}
+  try{await db.doc('games/'+c).set({host:me,count:size,phase:'lobby',order:[],round:0,created:Date.now()})}catch(e){err='Impossible de créer la partie : '+(e.code||e.message||'erreur');return render()}
   code=c;ls.set('wli-code',c);ls.set('wli-name',n);err='';
-  await db.doc(`games/${c}/players/${me}`).set({name:n,handle:acc?.handle||'',joined:Date.now()}).catch(()=>{});
+  await db.doc(`games/${c}/players/${me}`).set({name:n,handle:acc?.handle||'',pool:poolSize(acc),joined:Date.now()}).catch(()=>{});
   enter();
 }
 async function join(raw){
   const c=String(raw||'').trim().toUpperCase();const n=$('#nm')?.value.trim();
-  if(!/^[A-Z]{4}$/.test(c)){err='Codes are 4 letters.';return render()}
+  if(!/^[A-Z]{4}$/.test(c)){err='Le code fait 4 lettres.';return render()}
   if(n)ls.set('wli-name',n);
   const s=await db.doc('games/'+c).get().catch(()=>null);
-  if(!s||!s.exists){err='No game with that code.';return render()}
+  if(!s||!s.exists){err='Aucune partie avec ce code.';return render()}
   code=c;ls.set('wli-code',c);err='';enter();
 }
 async function addMe(n){
   ls.set('wli-name',n);
-  try{await gref().collection('players').doc(me).set({name:n,handle:acc?.handle||'',joined:Date.now()});err=''}catch(e){err='Could not join: '+(e.code||'error');render()}
-}
-async function addVideo(){
-  const u=$('#url').value.trim();
-  if(!/^https:\/\/([a-z0-9-]+\.)*tiktokv?\.com\//i.test(u)){err='That doesn’t look like a TikTok link.';return render()}
-  if(Object.keys(V).length>=G.count){err='The pile is already full.';return render()}
-  if(Object.values(V).some(v=>v.url===u)){err='That video is already in.';return render()}
-  err='';$('#url').value='';
-  try{await gref().collection('videos').add({owner:me,url:u,kind,added:Date.now()})}catch(e){err='Could not add it. Try again.';render()}
+  try{await gref().collection('players').doc(me).set({name:n,handle:acc?.handle||'',pool:poolSize(acc),joined:Date.now()});err=''}catch(e){err='Impossible de rejoindre : '+(e.code||'erreur');render()}
 }
 async function start(){
-  const ids=shuffle(Object.keys(V));
-  await gref().update({order:ids.slice(0,G.count),round:0,phase:'play',started:Date.now()}).catch(()=>{});
+  await gref().update({order:[],round:0,started:Date.now()}).catch(()=>{});
+  await repick(0,[]);
+}
+async function next(){
+  const r=G.round;
+  if(r+1>=G.count){await gref().update({phase:'end'}).catch(()=>{});return}
+  await repick(r+1,G.order.slice(0,r+1));
 }
 async function vote(p){await gref().collection('votes').doc(`r${G.round}-${me}`).set({round:G.round,voter:me,pick:p}).catch(()=>{})}
 async function again(){
   for(const id of Object.keys(V))await gref().collection('videos').doc(id).delete().catch(()=>{});
   for(const id of Object.keys(VO))await gref().collection('votes').doc(id).delete().catch(()=>{});
-  await gref().update({phase:'collect',order:[],round:0}).catch(()=>{});
+  await gref().update({phase:'lobby',order:[],round:0}).catch(()=>{});
 }
 function leave(){
-  if(G&&G.phase==='collect')gref().collection('players').doc(me).delete().catch(()=>{});
+  if(G&&G.phase==='lobby')gref().collection('players').doc(me).delete().catch(()=>{});
   subs.forEach(u=>u());subs=[];G=null;P={};V={};VO={};code=null;ls.set('wli-code',null);err='';render();
 }
 function enter(){
   subs.forEach(u=>u());subs=[];
   const g=gref();
-  const t=setTimeout(()=>{if(!G){err='Can’t reach the game right now.';render()}},10000);
-  subs.push(g.onSnapshot(s=>{clearTimeout(t);if(s.exists){G=s.data()}else if(!s.metadata.fromCache){G=null;code=null;ls.set('wli-code',null)}render()},()=>{clearTimeout(t)}));
+  const t=setTimeout(()=>{if(!G){err='Impossible de joindre la partie pour l’instant.';render()}},10000);
+  subs.push(g.onSnapshot(s=>{clearTimeout(t);if(s.exists){G=s.data();if(G.phase==='collect')G={...G,phase:'lobby'}}else if(!s.metadata.fromCache){G=null;code=null;ls.set('wli-code',null)}render()},()=>{clearTimeout(t)}));
   const coll=(name,set)=>subs.push(g.collection(name).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());set(o);render()},()=>{}));
   coll('players',o=>P=o);coll('videos',o=>V=o);coll('votes',o=>VO=o);
+  if(acc)g.collection('players').doc(me).update({pool:poolSize(acc)}).catch(()=>{});
 }
 
-/* ---------- Firebase wrapper ---------- */
+/* ---------- Firebase ---------- */
 async function connectFirebase(){
   const cfg=window.FIREBASE_CONFIG;
-  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey))throw new Error('Firebase is not configured yet.');
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey))throw new Error('Firebase n’est pas encore configuré.');
   const [{initializeApp},A,F]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js'),import(FB+'firebase-firestore.js')]);
   const fapp=initializeApp(cfg),auth=A.getAuth(fapp),fs=F.getFirestore(fapp);
   let u=await new Promise(r=>{const un=A.onAuthStateChanged(auth,x=>{un();r(x)})});
@@ -534,49 +596,42 @@ async function connectFirebase(){
   return {db:{doc:p=>wrapDoc(F.doc(fs,p))},user:u};
 }
 
-/* ---------- player accounts (username + password) ---------- */
+/* ---------- comptes (nom d'utilisateur + mot de passe) ---------- */
 const uname=s=>String(s||'').trim().toLowerCase();
 const fakeEmail=n=>`${n}@wholikedit.game`;
-const authMsg=e=>{const c=e?.code||'';return c.includes('email-already-in-use')?'That username is already taken.':
-  /invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)?'Wrong username or password.':
-  c.includes('weak-password')?'Password needs at least 6 characters.':
-  c.includes('operation-not-allowed')?'Accounts aren’t switched on yet in Firebase (Email/Password sign-in).':
-  c.includes('too-many-requests')?'Too many tries. Wait a minute.':'Could not sign in: '+(c||e?.message||'error')};
-function setUser(u){
-  me=u.uid;account_={anon:u.isAnonymous,name:u.isAnonymous?'':(u.email||'').split('@')[0]};
-}
+const authMsg=e=>{const c=e?.code||'';return c.includes('email-already-in-use')?'Ce nom d’utilisateur est déjà pris.':
+  /invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)?'Nom d’utilisateur ou mot de passe incorrect.':
+  c.includes('weak-password')?'Le mot de passe doit faire au moins 6 caractères.':
+  c.includes('operation-not-allowed')?'Les comptes ne sont pas activés dans Firebase (e-mail/mot de passe).':
+  c.includes('too-many-requests')?'Trop d’essais. Attends une minute.':'Connexion impossible : '+(c||e?.message||'erreur')};
+function setUser(u){me=u.uid;account_={anon:u.isAnonymous,name:u.isAnonymous?'':(u.email||'').split('@')[0]}}
 async function loadCloudAcc(){
   if(!db||account_.anon)return;
   try{
     const s=await db.doc('users/'+me).get();
-    if(s.exists&&s.data().acc){acc=s.data().acc}
-    else if(acc){await db.doc('users/'+me).set({acc})}
+    if(s.exists&&s.data().acc)acc=s.data().acc;
+    else if(acc)await db.doc('users/'+me).set({acc});
     ls.set('wli-acc',acc?JSON.stringify(acc):null);
   }catch(e){}
 }
-async function persistAcc(body){
-  acc=body;
-  try{body?localStorage.setItem('wli-acc',JSON.stringify(body)):localStorage.removeItem('wli-acc')}catch(e){}
-  if(db&&!account_.anon)await db.doc('users/'+me).set({acc:body||null});
-}
 async function signUpIn(mode){
   const n=uname($('#un').value),pw=$('#pw').value;
-  if(!/^[a-z0-9_.]{3,20}$/.test(n)){accMsg='Username: 3 to 20 letters, numbers, _ or .';return render()}
-  if(pw.length<6){accMsg='Password needs at least 6 characters.';return render()}
+  if(!/^[a-z0-9_.]{3,20}$/.test(n)){accMsg='Nom d’utilisateur : 3 à 20 lettres, chiffres, _ ou .';return render()}
+  if(pw.length<6){accMsg='Le mot de passe doit faire au moins 6 caractères.';return render()}
   if(G)leave();
   busy=true;accMsg='';render();
   try{
     const {A,auth}=AUTH;
     const r=mode==='new'?await A.createUserWithEmailAndPassword(auth,fakeEmail(n),pw):await A.signInWithEmailAndPassword(auth,fakeEmail(n),pw);
     setUser(r.user);await loadCloudAcc();
-    accMsg=mode==='new'?`Account created. Welcome, ${n}!`:`Signed in as ${n}.`;
+    accMsg=mode==='new'?`Compte créé. Bienvenue, ${n} !`:`Connecté en tant que ${n}.`;
   }catch(e){accMsg=authMsg(e)}
   busy=false;render();
 }
 async function logOut(){
   if(G)leave();
   try{const {A,auth}=AUTH;await A.signOut(auth);const r=await A.signInAnonymously(auth);setUser(r.user)}catch(e){}
-  acc=null;ls.set('wli-acc',null);accMsg='Logged out.';render();
+  acc=null;ls.set('wli-acc',null);accMsg='Déconnecté.';render();
 }
 
 render();
