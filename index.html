@@ -65,7 +65,7 @@ button:disabled{opacity:.4;cursor:default}
 .err{color:#ff8fa3;font-size:14px;min-height:20px}
 .podium li:first-child{border-color:var(--am);background:#ffc83d14}
 a{color:var(--cy)}
-@media(max-width:760px){#stage .phone{aspect-ratio:auto;padding:30px 18px 22px;max-width:none}#stage .phone .rail{display:none}#stage .phone .big{font-size:clamp(36px,11vw,56px)}}
+@media(max-width:760px){.player{width:auto;height:min(48svh,calc((100vw - 32px)*16/9));max-height:none}header{margin-bottom:10px}#stage .phone{aspect-ratio:auto;padding:30px 18px 22px;max-width:none}#stage .phone .rail{display:none}#stage .phone .big{font-size:clamp(36px,11vw,56px)}}
 @media(prefers-reduced-motion:no-preference){.pop{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.9);opacity:0}}}
 </style>
 </head>
@@ -157,9 +157,14 @@ window.addEventListener('message',e=>{
   if(!/(^|\.)tiktok\.com$/.test(host))return;
   let d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(x){return}}
   if(!d||!curKey)return;
+  if(d.type==='onPlayerReady'||(d.type==='onStateChange'&&d.value===1&&soundFor!==curKey)){soundFor=curKey;applySound()}
   if(d.type==='onStateChange'&&d.value===0)finishVideo(curKey);
   else if(d.type==='onPlayerError')badVideo();
 });
+/* son : activé par défaut, retenu d'une vidéo à l'autre */
+let soundPref=ls.get('wli-sound')!=='off',soundFor='';
+function applySound(){if(soundPref){send('unMute');send('play')}else send('mute')}
+document.addEventListener('pointerdown',()=>{if($('#tt')&&soundPref)send('unMute')},{passive:true});
 function finishVideo(key){if(watched[key])return;watched[key]=true;lastStage='';render()}
 
 /* vidéo supprimée ou privée : on la retire de ta liste et on passe à une autre */
@@ -323,18 +328,13 @@ async function persistAcc(body){
   if(db&&!account_.anon)await db.doc('users/'+me).set({acc:body||null});
 }
 
-/* ---------- écran pendant la vidéo (multi et solo) ---------- */
-function watchSide(title,sub,extra=''){
-  return `<div class="panel">
-    <h2>${esc(title)}</h2><p class="mute small">${esc(sub)}</p>
-    <div class="row" style="margin-bottom:10px"><button class="ghost" id="snd">Activer le son</button><button class="pink" id="skip">Passer au vote</button></div>
-    <p class="mute small">Le vote s’ouvre tout seul à la fin de la vidéo. Pas de son ? Touche la vidéo une fois.</p>
-    <button class="ghost" id="bad" style="min-height:38px;padding:6px 12px">La vidéo ne marche pas</button>
-    ${extra}</div>`;
+/* ---------- boutons sous le vote pendant la vidéo ---------- */
+function controls(key){
+  if(!$('#tt')&&watched[key])return '';
+  return `<div class="row" style="margin:10px 0 14px;gap:8px"><button class="ghost small" id="snd" style="min-height:36px;padding:6px 10px;font-size:14px">${soundPref?'Son : activé':'Son : coupé'}</button><button class="ghost" id="bad" style="min-height:36px;padding:6px 10px;font-size:14px">Vidéo cassée ?</button></div>`;
 }
-function bindWatch(key){
-  $('#snd')&&($('#snd').onclick=()=>{send('unMute');send('play')});
-  $('#skip')&&($('#skip').onclick=()=>finishVideo(key));
+function bindControls(){
+  $('#snd')&&($('#snd').onclick=()=>{soundPref=!soundPref;ls.set('wli-sound',soundPref?'on':'off');applySound();render()});
   $('#bad')&&($('#bad').onclick=badVideo);
 }
 const canPlay=(key,url)=>!!vidId(url)&&!playerErr[key];
@@ -364,22 +364,20 @@ function soloView(){
     return;
   }
   const cur=list[i],ans=answers[i],key=`s${solo.id}-${i}-${cur.u}`;curKey=key;curUrl=cur.u;
-  const quit=`<button class="ghost" id="quit" style="margin-top:10px">Quitter</button>`;
-  if(!watched[key]&&canPlay(key,cur.u)&&!ans){
-    show(playerHTML(cur.u),watchSide(`Vidéo ${i+1} sur ${list.length}`,'Tu l’as likée, mise en favori ou repostée ? Regarde d’abord.',quit));
-    bindWatch(key);$('#quit').onclick=()=>{solo=null;render()};return;
-  }
-  show(phoneCard({num:`Vidéo ${i+1} sur ${list.length}`,kind:ans?cur.k:null,sub:ans?(ans===cur.k?'Bien vu, tu t’en souviens !':`Raté, tu ${YOU[cur.k]}.`):'Tu l’as likée, mise en favori ou repostée ?',link:!canPlay(key,cur.u)&&/^https:\/\//.test(cur.u)?cur.u:'',replay:canPlay(key,cur.u)}),
-   `<div class="panel">
-    <h2>${ans?(ans===cur.k?'Bonne réponse':'Pas tout à fait'):'Qu’est-ce que tu en as fait ?'}</h2>
-    <p class="mute small">+100 par bonne réponse.</p>
+  const playable=canPlay(key,cur.u),playing=playable&&!watched[key];
+  const stage=playing?playerHTML(cur.u):phoneCard({num:`Vidéo ${i+1} sur ${list.length}`,kind:ans?cur.k:null,sub:ans?(ans===cur.k?'Bien vu, tu t’en souviens !':`Raté, tu ${YOU[cur.k]}.`):'Tu l’as likée, mise en favori ou repostée ?',link:!playable&&/^https:\/\//.test(cur.u)?cur.u:'',replay:playable});
+  show(stage,`<div class="panel">
+    <h2>${ans?(ans===cur.k?'Bonne réponse !':`Raté, c’était ${KINDS[cur.k].toLowerCase()}`):`Vidéo ${i+1} sur ${list.length}`}</h2>
+    <p class="mute small">${ans?'+100 par bonne réponse.':'Likée, en favori ou repostée ? Réponds quand tu veux.'}</p>
     <div class="seg" style="grid-template-columns:repeat(${kinds.length},minmax(0,1fr))">${kinds.map(k=>`<button data-g="${k}" ${ans?'disabled':''} style="${ans&&k===cur.k?'opacity:1;background:var(--cy);color:#0c0c12;border-color:var(--cy)':ans===k?'opacity:1;background:var(--pk);color:#fff;border-color:var(--pk)':''}" aria-pressed="${ans===k}">${KINDS[k]}</button>`).join('')}</div>
     ${ans?`<button class="pink" id="nx" style="width:100%">${i+1>=list.length?'Voir le résultat':'Vidéo suivante'}</button>`:''}
+    ${playing?controls(key):''}
     <ul class="list" style="margin-top:18px">
      <li><span class="grow">Score</span><span class="score">${right*100}</span></li>
      <li><span class="grow">Série</span><span class="score">${streak}</span></li>
      <li><span class="grow">Bonnes réponses</span><span class="score">${right} / ${answers.length}</span></li>
-    </ul>${quit}</div>`);
+    </ul><button class="ghost" id="quit" style="margin-top:10px">Quitter</button></div>`);
+  bindControls();
   app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{solo.answers[i]=b.dataset.g;render()});
   $('#nx')&&($('#nx').onclick=()=>{solo.i++;render()});
   $('#replay')&&($('#replay').onclick=()=>{watched[key]=false;lastStage='';render()});
@@ -449,23 +447,21 @@ function round(){
   const vs=Object.values(VO).filter(x=>x.round===r&&x.voter!==vid.owner);
   const myVote=VO[`r${r}-${me}`]?.pick;
   const voters=players().filter(p=>p!==vid.owner),voted=new Set(vs.map(x=>x.voter));
-  const verb=VERB[vid.kind];
-  const playable=canPlay(key,vid.url);
-  if(!reveal&&playable&&!watched[key]){
-    show(playerHTML(vid.url),watchSide(`Vidéo ${r+1} sur ${G.count}`,mine?'C’est la tienne. Fais comme si de rien n’était.':`Quelqu’un ${verb} cette vidéo. Qui ?`,
-      `<p class="mute small" style="margin-top:12px">${voted.size} sur ${voters.length} ont voté.</p>`));
-    bindWatch(key);return;
-  }
-  show(phoneCard({num:`Vidéo ${r+1} sur ${G.count}`,kind:vid.kind,big:reveal?name(vid.owner):'',sub:reveal?`${verb} cette vidéo.`:`Quelqu’un ${verb} cette vidéo. Qui ?`,link:!playable&&/^https:\/\//.test(vid.url)?vid.url:'',replay:playable,mine:mine&&!reveal}),
-   `<div class="panel">
+  const verb=VERB[vid.kind],part=vid.kind==='saved'?'mise en favori':vid.kind==='liked'?'likée':'repostée';
+  const playable=canPlay(key,vid.url),playing=playable&&!watched[key];
+  const stage=playing?playerHTML(vid.url):phoneCard({num:`Vidéo ${r+1} sur ${G.count}`,kind:vid.kind,big:reveal?name(vid.owner):'',sub:reveal?`${verb} cette vidéo.`:`Quelqu’un ${verb} cette vidéo. Qui ?`,link:!playable&&/^https:\/\//.test(vid.url)?vid.url:'',replay:playable,mine:mine&&!reveal});
+  show(stage,`<div class="panel">
     ${reveal?`<h2>C’était ${esc(name(vid.owner))} !</h2>
       <p class="mute small">${vs.filter(x=>x.pick===vid.owner).length} sur ${vs.length} ont trouvé.</p>
+      ${playing?controls(key):''}
       <div class="chips" style="margin-bottom:18px">${players().map(p=>{const pk=vs.filter(x=>x.pick===p).map(x=>name(x.voter));return `<div class="chip ${p===vid.owner?'owner':''}">${av(p)}<span><span>${esc(name(p))}</span><br><span class="small mute">${pk.length?esc(pk.join(', ')):'aucun vote'}</span></span></div>`}).join('')}</div>`
-    :mine?`<h2>Chut, c’est la tienne</h2><p class="mute">Les autres votent. ${voted.size} sur ${voters.length}.</p>`
-    :`<h2>Qui l’a ${vid.kind==='saved'?'mise en favori':vid.kind==='liked'?'likée':'repostée'} ?</h2><p class="mute small">Touche un joueur. Tu peux changer jusqu’à la révélation. ${voted.size} sur ${voters.length} ont voté.</p>
-      <div class="chips" style="margin-bottom:18px">${players().map(p=>`<button class="chip" data-v="${esc(p)}" aria-pressed="${myVote===p}">${av(p)}${esc(name(p))}${p===me?' (moi)':''}</button>`).join('')}</div>`}
+    :mine?`<h2>Chut, c’est la tienne</h2><p class="mute">Fais comme si de rien n’était. ${voted.size} sur ${voters.length} ont voté.</p>${playing?controls(key):''}`
+    :`<h2>Qui l’a ${part} ?</h2><div class="chips" style="margin-bottom:10px">${players().map(p=>`<button class="chip" data-v="${esc(p)}" aria-pressed="${myVote===p}">${av(p)}${esc(name(p))}${p===me?' (moi)':''}</button>`).join('')}</div>
+      <p class="mute small">Vote quand tu veux, même pendant la vidéo. ${voted.size} sur ${voters.length} ont voté.</p>
+      ${playing?controls(key):''}`}
     ${isHost?(reveal?`<button class="pink" id="next" style="width:100%">${r+1>=G.count?'Voir les scores finaux':'Vidéo suivante'}</button>`:`<button id="rev" style="width:100%">Révéler${voted.size<voters.length?` (${voters.length-voted.size} n’ont pas voté)`:''}</button>`):`<p class="mute small">${reveal?'L’hôte passe à la suite.':'La réponse s’affiche quand tout le monde a voté.'}</p>`}
     ${scoreList}</div>`);
+  bindControls();
   app.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>vote(b.dataset.v));
   $('#replay')&&($('#replay').onclick=()=>{watched[key]=false;lastStage='';render()});
   $('#rev')&&($('#rev').onclick=()=>gref().update({phase:'reveal'}));
