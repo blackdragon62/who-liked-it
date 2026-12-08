@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0c12">
+<title>Who Liked It</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c0c12'/%3E%3Cpath d='M16 26s-9-5.6-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.4-9 12-9 12z' fill='%23fe2c55'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c0c12;--panel:#17171f;--line:#2a2a36;--ink:#f6f6f8;--mute:#a3a3b2;--cy:#25f4ee;--pk:#fe2c55;--am:#ffc83d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh;-webkit-text-size-adjust:100%}
+.band{max-width:1100px;margin:0 auto;padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:48px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+h1{font:400 clamp(28px,6vw,48px)/1.05 "Archivo Black",Impact,sans-serif;letter-spacing:-.02em;margin:0;text-shadow:-3px 0 var(--cy),3px 0 var(--pk)}
+h2{font:400 22px/1.15 "Archivo Black",Impact,sans-serif;margin:0 0 12px}
+p{margin:0 0 12px}.mute{color:var(--mute)}.small{font-size:14px}
+.code{font:400 15px "Archivo Black",sans-serif;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 14px;white-space:nowrap}
+.code b{color:var(--cy);letter-spacing:.12em}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr);gap:14px}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px}
+label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
+input{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:#0f0f16;border:1px solid #3a3a48;border-radius:12px;padding:12px 14px;margin-bottom:14px}
+input:focus{outline:2px solid var(--cy);border-color:transparent}
+button,.btn{font:800 16px Inter,sans-serif;border:0;border-radius:12px;padding:13px 18px;min-height:46px;cursor:pointer;color:#0c0c12;background:var(--cy);text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,.btn:hover{filter:brightness(1.1)}button:active{transform:translateY(1px)}
+button:disabled{opacity:.4;cursor:default}
+.pink{background:var(--pk);color:#fff}.ghost{background:transparent;color:var(--ink);border:1px solid #3a3a48}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+.seg.k{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg button{background:#0f0f16;color:var(--ink);border:1px solid #3a3a48;padding:10px 4px}
+.seg button[aria-pressed=true]{background:var(--ink);color:#0c0c12;border-color:var(--ink)}
+.or{display:flex;align-items:center;gap:12px;color:var(--mute);margin:18px 0}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.phone{position:relative;border-radius:34px;background:linear-gradient(160deg,#1d1d2a,#0b0b10 70%);border:2px solid #2c2c3a;box-shadow:-5px 0 0 var(--cy),5px 0 0 var(--pk);aspect-ratio:9/14;max-height:560px;margin:0 auto 4px;width:100%;max-width:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px 22px;overflow:hidden}
+.phone::before{content:"";position:absolute;top:12px;left:50%;width:70px;height:6px;border-radius:9px;background:#2c2c3a;transform:translateX(-50%)}
+.phone .num{font:400 15px "Archivo Black",sans-serif;color:var(--mute);margin-bottom:14px}
+.phone .big{font:400 clamp(44px,12vw,70px)/1 "Archivo Black",sans-serif;margin-bottom:6px;overflow-wrap:anywhere}
+.badge{display:inline-block;font:400 22px "Archivo Black",sans-serif;padding:8px 16px;border-radius:10px;margin:4px 0 18px;transform:rotate(-3deg)}
+.b-liked{background:var(--pk);color:#fff}.b-saved{background:var(--am);color:#1a1200}.b-reposted{background:var(--cy);color:#04201f}
+.rail{position:absolute;right:14px;bottom:70px;display:grid;gap:16px}
+.rail span{width:40px;height:40px;border-radius:50%;background:#ffffff14;display:grid;place-items:center}
+.rail svg{width:22px;height:22px;fill:#fff}
+.rail .on{background:#ffffff2a}.rail .on svg{fill:var(--pk)}
+.player{position:relative;width:100%;max-width:400px;margin:0 auto;aspect-ratio:9/16;max-height:calc(100svh - 250px);border-radius:24px;overflow:hidden;background:#000;box-shadow:-5px 0 0 var(--cy),5px 0 0 var(--pk)}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.chip{background:#0f0f16;color:var(--ink);border:1px solid #3a3a48;border-radius:14px;padding:12px;display:flex;align-items:center;gap:10px;text-align:left;font-weight:600;min-height:56px}
+.chip[aria-pressed=true]{border-color:var(--cy);box-shadow:0 0 0 2px var(--cy) inset}
+.chip.owner{border-color:var(--pk);background:#fe2c551f}
+.av{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:400 14px "Archivo Black",sans-serif;color:#0c0c12}
+.list{list-style:none;padding:0;margin:0 0 14px;display:grid;gap:8px}
+.list li{display:flex;align-items:center;gap:10px;background:#0f0f16;border:1px solid var(--line);border-radius:12px;padding:9px 12px}
+.list li .grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:13px;font-weight:800;padding:3px 8px;border-radius:7px;white-space:nowrap}
+.x{background:none;color:var(--mute);min-height:auto;padding:4px 8px;font-size:18px}
+.bar{height:10px;border-radius:9px;background:#0f0f16;border:1px solid var(--line);overflow:hidden;margin:6px 0 16px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--cy),var(--pk))}
+.score{font:400 18px "Archivo Black",sans-serif;color:var(--am);white-space:nowrap}
+.note{background:#fe2c5518;border:1px solid #fe2c5555;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:14px}
+.err{color:#ff8fa3;font-size:14px;min-height:20px}
+.podium li:first-child{border-color:var(--am);background:#ffc83d14}
+a{color:var(--cy)}
+@media(max-width:760px){#stage .phone{aspect-ratio:auto;padding:30px 18px 22px;max-width:none}#stage .phone .rail{display:none}#stage .phone .big{font-size:clamp(36px,11vw,56px)}}
+@media(prefers-reduced-motion:no-preference){.pop{animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.9);opacity:0}}}
+</style>
+</head>
+<body>
+<div class="band">
+  <header><h1>Who Liked It?</h1><div id="hdr"></div></header>
+  <main id="app"><p class="mute">Loading…</p></main>
+</div>
+
+<script src="firebase-config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+const FB='https://www.gstatic.com/firebasejs/10.12.2/';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KINDS={liked:'Liked',saved:'Saved',reposted:'Reposted'};
+const COLS=['#25f4ee','#fe2c55','#ffc83d','#9b8cff','#4ade80','#fb923c','#f472b6','#60a5fa'];
+const ICON={liked:'<path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/>',saved:'<path d="M6 3h12v18l-6-4-6 4z"/>',reposted:'<path d="M7 7h9l-2-2 1.4-1.4L20 8l-4.6 4.4L14 11l2-2H7v4H5V9a2 2 0 0 1 2-2zm10 10H8l2 2-1.4 1.4L4 16l4.6-4.4L10 13l-2 2h9v-4h2v4a2 2 0 0 1-2 2z"/>'};
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+
+let db=null,me=null,code=ls.get('wli-code'),size=15,kind='liked',err='',bootErr='';
+let G=null,P={},V={},VO={},subs=[],booted=false;
+let acc=null,accOpen=false,accMsg='',busy=false,forceKind='',solo=null;
+let watched={},playerErr={},curKey='',lastStage='';
+try{acc=JSON.parse(ls.get('wli-acc')||'null')}catch(e){acc=null}
+
+/* ---------- TikTok export parsing ---------- */
+const URLRE=/https:\/\/(?:[a-z0-9-]+\.)*tiktokv?\.com\/[^\s"'<>\\]+/gi;
+const kindOf=s=>{s=String(s).toLowerCase();return /repost/.test(s)?'reposted':/favou?rite|collect/.test(s)?'saved':/\blike|^like/.test(s)?'liked':null};
+const clean=u=>u.replace(/[),.;]+$/,'');
+const isVideo=u=>/\/video\/|\/v\/|\/\/v[mt]\.tiktok/i.test(u);
+const skipName=n=>/sound|effect|hashtag|comment|music|browsing|watch|search|login|message/i.test(n);
+const vidId=u=>(String(u).match(/\/video\/(\d{8,})/)||String(u).match(/\/v\/(\d{8,})/)||[])[1]||'';
+function parseText(t,out,hint){
+  const add=(k,u)=>{u=clean(u);if(k&&isVideo(u))out[k].add(u)};
+  let j=null;try{j=JSON.parse(t)}catch(e){}
+  if(j){
+    const walk=(o,k)=>{
+      if(typeof o==='string'){(o.match(URLRE)||[]).forEach(u=>add(k,u));return}
+      if(Array.isArray(o)){o.forEach(x=>walk(x,k));return}
+      if(o&&typeof o==='object')for(const [key,v] of Object.entries(o))walk(v,k||(skipName(key)?null:kindOf(key)));
+    };
+    walk(j,hint);return;
+  }
+  let k=hint;
+  for(const line of t.split(/\r?\n/)){
+    const m=line.match(URLRE);
+    if(m){m.forEach(u=>add(k,u));continue}
+    const kk=skipName(line)?null:kindOf(line);
+    if(kk)k=kk;else if(line.trim()&&!line.includes(':'))k=hint;
+  }
+}
+async function readExport(files,forced){
+  const items=[];
+  for(const file of files){
+    if(/\.zip$/i.test(file.name)||/zip/.test(file.type)){
+      if(!window.JSZip)throw new Error('Could not open .zip files here. Unzip it and pick the .txt files inside.');
+      const z=await JSZip.loadAsync(file);
+      for(const f of Object.values(z.files))if(!f.dir&&/\.(json|txt)$/i.test(f.name))items.push({name:f.name,text:await f.async('string')});
+    }else items.push({name:file.name,text:await file.text()});
+  }
+  const out={liked:new Set,saved:new Set,reposted:new Set},unknown=[];
+  for(const it of items){
+    const base=it.name.split('/').pop();
+    if(!forced&&skipName(base))continue;
+    const hint=forced||kindOf(base);
+    const before=out.liked.size+out.saved.size+out.reposted.size;
+    parseText(it.text,out,hint);
+    if(!hint&&out.liked.size+out.saved.size+out.reposted.size===before&&(it.text.match(URLRE)||[]).some(isVideo))unknown.push(base);
+  }
+  out.unknown=unknown;
+  return out;
+}
+
+/* ---------- TikTok player ---------- */
+const playerSrc=id=>`https://www.tiktok.com/player/v1/${id}?autoplay=1&loop=0&rel=0&description=1&music_info=1&controls=1&progress_bar=1&play_button=1&volume_control=1&fullscreen_button=1`;
+function playerHTML(url){return `<div class="player"><iframe id="tt" src="${esc(playerSrc(vidId(url)))}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen title="TikTok video"></iframe></div>`}
+function send(type){const f=$('#tt');try{f&&f.contentWindow.postMessage({type,value:null,'x-tiktok-player':true},'*')}catch(e){}}
+window.addEventListener('message',e=>{
+  let host='';try{host=new URL(e.origin).hostname}catch(x){return}
+  if(!/(^|\.)tiktok\.com$/.test(host))return;
+  let d=e.data;if(typeof d==='string'){try{d=JSON.parse(d)}catch(x){return}}
+  if(!d||!curKey)return;
+  if(d.type==='onStateChange'&&d.value===0){finishVideo(curKey)}
+  else if(d.type==='onPlayerError'){playerErr[curKey]=true;lastStage='';render()}
+});
+function finishVideo(key){if(watched[key])return;watched[key]=true;lastStage='';render()}
+
+/* show(): keeps the left side (video) untouched when it hasn't changed, so the video doesn't restart */
+function show(stage,side){
+  if(lastStage===stage&&$('#stage')&&$('#side')){$('#side').innerHTML=side;return}
+  lastStage=stage;app.innerHTML=`<div class="grid"><div id="stage">${stage}</div><div id="side">${side}</div></div>`;
+}
+
+const app=$('#app'),hdr=$('#hdr');
+const col=id=>{let h=0;for(const c of String(id))h=(h*31+c.charCodeAt(0))>>>0;return COLS[h%COLS.length]};
+const name=id=>P[id]?.name||'Someone';
+const av=id=>`<span class="av" style="background:${col(id)}">${esc(name(id).slice(0,1).toUpperCase())}</span>`;
+const players=()=>Object.keys(P).sort((a,b)=>(P[a].joined||0)-(P[b].joined||0));
+
+function scores(){
+  const s={};players().forEach(p=>s[p]=0);
+  if(!G||!G.order)return s;
+  const done=G.phase==='end'?G.order.length:G.phase==='reveal'?G.round+1:G.round;
+  for(let r=0;r<done;r++){
+    const v=V[G.order[r]];if(!v)continue;
+    Object.values(VO).filter(x=>x.round===r&&x.voter!==v.owner).forEach(x=>{
+      if(x.pick===v.owner)s[x.voter]=(s[x.voter]||0)+100;else s[v.owner]=(s[v.owner]||0)+50;
+    });
+  }
+  return s;
+}
+
+function render(){
+  const keep={};document.querySelectorAll('#app input[id]:not([type=file])').forEach(i=>keep[i.id]=i.value);
+  const focus=document.activeElement?.id;
+  hdr.innerHTML=`<div class="row">${G?`<span class="code">Code <b>${esc(code)}</b></span>`:''}${booted?`<button class="ghost" id="acctBtn" style="min-height:40px;padding:8px 14px"><svg viewBox="0 0 24 24" width="18" height="18" fill="var(--pk)"><path d="M16 3c.4 2.4 2 4 4.5 4.2v3.3a8 8 0 0 1-4.5-1.4v6.6A6 6 0 1 1 10 9.8v3.4a2.7 2.7 0 1 0 2.7 2.7V3z"/></svg>${acc?.handle?'@'+esc(acc.handle):acc?'My TikTok':'Connect TikTok'}</button>`:''}</div>`;
+  $('#acctBtn')&&($('#acctBtn').onclick=()=>{accOpen=!accOpen;accMsg='';lastStage='';render()});
+  if(!booted){app.innerHTML='<p class="mute">Connecting…</p>';lastStage='';return}
+  if(accOpen){curKey='';lastStage='';account()}
+  else if(solo){soloView()}
+  else if(!db){curKey='';lastStage='';app.innerHTML=`<div class="panel" style="max-width:640px"><h2>Multiplayer isn’t set up yet</h2><p class="mute">${esc(bootErr||'Firebase is not configured.')}</p><p class="small">Fill in <b>firebase-config.js</b> (see the setup guide). Solo mode still works.</p><button id="solo2">Play solo</button></div>`;$('#solo2').onclick=startSolo}
+  else if(!G){curKey='';lastStage='';home()}
+  else if(!P[me]){curKey='';lastStage='';joinName()}
+  else ({collect,play:round,reveal:round,end}[G.phase]||collect)();
+  for(const [id,v] of Object.entries(keep)){const i=document.getElementById(id);if(i&&i.type!=='file'&&!i.value)i.value=v}
+  if(focus&&document.getElementById(focus)&&document.getElementById(focus).tagName==='INPUT')document.getElementById(focus).focus();
+}
+
+function home(){
+  app.innerHTML=`<div class="grid">
+   <div class="panel">
+    <h2>Start a game</h2>
+    <p class="mute small">Everyone adds TikToks they liked, saved or reposted. Each video plays on every phone, then you vote on whose it is.</p>
+    <label for="nm">Your name</label><input id="nm" maxlength="18" autocomplete="nickname" value="${esc(ls.get('wli-name')||'')}">
+    <label>How many videos?</label>
+    <div class="seg">${[5,15,25,50].map(n=>`<button data-size="${n}" aria-pressed="${n===size}">${n}</button>`).join('')}</div>
+    <button class="pink" id="create" style="width:100%">Create game</button>
+    <button class="ghost" id="solo" style="width:100%;margin-top:10px">Play solo</button>
+    <div class="or">or join one</div>
+    <label for="jc">Game code</label><input id="jc" maxlength="4" style="text-transform:uppercase;letter-spacing:.2em" autocomplete="off">
+    <button class="ghost" id="join" style="width:100%">Join</button>
+    <p class="err">${esc(err)}</p>
+   </div>
+   <div>${phoneCard({num:'How it works',kind:'saved',big:'?',sub:'Someone saved this video. Was it Léa, Max or you?'})}
+    <ol class="mute small" style="max-width:360px;margin:16px auto 0;padding-left:20px">
+     <li>Send this website’s link to your friends.</li>
+     <li>Connect your TikTok files, or paste links (TikTok: Share, then Copy link).</li>
+     <li>Each video plays on every phone. When it ends, you vote. +100 for a right guess, +50 to the owner for each player fooled.</li>
+    </ol></div></div>`;
+  app.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{size=+b.dataset.size;render()});
+  $('#create').onclick=create;$('#solo').onclick=startSolo;$('#join').onclick=()=>join($('#jc').value);
+}
+
+function account(){
+  const n=k=>(acc?.[k]||[]).length,has=acc&&n('liked')+n('saved')+n('reposted')>0;
+  app.innerHTML=`<div class="grid">
+   <div class="panel">
+    <h2>My TikTok</h2>
+    <p class="mute small">Link your TikTok once on this phone. Who Liked It keeps your liked, saved and reposted videos and can deal random ones into any game.</p>
+    <label for="h">TikTok username</label><input id="h" maxlength="30" placeholder="@yourname" autocomplete="off" value="${esc(acc?.handle?'@'+acc.handle:'')}">
+    <label for="f">${has?'Add or update TikTok files':'Your TikTok files (.txt, .zip or .json)'}</label>
+    <input id="f" type="file" multiple accept=".zip,.json,.txt,application/zip,application/json,text/plain">
+    <p class="mute small" style="margin:-6px 0 12px">You can pick several .txt files at once, like Like List.txt and Favorite Videos.txt.</p>
+    <label>These files are</label>
+    <div class="seg">${[['','Auto'],...Object.entries(KINDS)].map(([k,l])=>`<button data-fk="${k}" aria-pressed="${k===forceKind}">${l}</button>`).join('')}</div>
+    <div class="row"><button class="pink" id="save" ${busy?'disabled':''}>${busy?'Reading file…':has?'Save':'Connect'}</button><button class="ghost" id="back">Back</button></div>
+    <p class="err">${esc(accMsg)}</p>
+    ${has?`<div class="seg k" style="margin-top:6px">${Object.keys(KINDS).map(k=>`<div class="panel" style="padding:12px;text-align:center"><div class="score" style="font-size:24px;color:var(${k==='liked'?'--pk':k==='saved'?'--am':'--cy'})">${n(k)}</div><div class="small mute">${KINDS[k]}</div></div>`).join('')}</div>
+    <p class="mute small">Connected ${acc.imported?new Date(acc.imported).toLocaleDateString():''}.</p>
+    <button class="ghost" id="disc">Disconnect and forget my videos</button>`:''}
+   </div>
+   <div class="panel">
+    <h2>Get your files from TikTok</h2>
+    <p class="small">TikTok doesn’t let games sign in and read your likes directly, so you link it with the data file TikTok gives you.</p>
+    <ol class="small" style="padding-left:20px">
+     <li>In TikTok, open Profile, tap ☰, then <b>Settings and privacy</b>.</li>
+     <li>Go to <b>Account</b>, then <b>Download your data</b>.</li>
+     <li>Request the file (TXT or JSON). It can take from a few minutes to a few days.</li>
+     <li>When it’s ready, download it and pick the files here.</li>
+    </ol>
+    <p class="mute small">Your list stays on this phone only. A link is shown to the other players only when it comes up in a game.</p>
+   </div></div>`;
+  $('#back').onclick=()=>{accOpen=false;accMsg='';render()};
+  $('#save').onclick=saveAccount;
+  app.querySelectorAll('[data-fk]').forEach(b=>b.onclick=()=>{forceKind=b.dataset.fk;app.querySelectorAll('[data-fk]').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  $('#disc')&&($('#disc').onclick=()=>{acc=null;ls.set('wli-acc',null);accMsg='Disconnected.';render()});
+}
+async function saveAccount(){
+  const handle=$('#h').value.trim().replace(/^@+/,'').replace(/[^A-Za-z0-9_.]/g,'').slice(0,24);
+  const files=[...$('#f').files],file=files.length>0;
+  const body={handle,imported:acc?.imported||0,liked:acc?.liked||[],saved:acc?.saved||[],reposted:acc?.reposted||[]};
+  if(file){
+    busy=true;accMsg='';render();
+    try{
+      const out=await readExport(files,forceKind||null);
+      const found={};for(const k of Object.keys(KINDS)){found[k]=out[k].size;if(out[k].size)body[k]=[...new Set([...out[k],...body[k]])].slice(0,1500)}
+      body.imported=Date.now();
+      const tot=found.liked+found.saved+found.reposted;
+      if(!tot){busy=false;accMsg=out.unknown.length?`Found links in ${out.unknown.join(', ')} but couldn’t tell if they’re liked, saved or reposted. Pick the right type under “These files are” and try again.`:'No TikTok video links found in that file.';return render()}
+      accMsg=`Found ${found.liked} liked, ${found.saved} saved and ${found.reposted} reposted videos.`+(out.unknown.length?` Skipped ${out.unknown.join(', ')}: pick its type above and add it on its own.`:'');
+    }catch(e){busy=false;accMsg=e?.message||'Could not read that file.';return render()}
+    busy=false;
+  }else if(!acc&&!handle){accMsg='Add your username or pick your TikTok files.';return render()}
+  acc=body;try{localStorage.setItem('wli-acc',JSON.stringify(body));if(!file)accMsg='Saved.'}catch(e){accMsg='Could not save on this phone (storage full or private browsing).'}
+  if(G&&P[me])gref().collection('players').doc(me).update({handle}).catch(()=>{});
+  render();
+}
+async function deal(n){
+  const used=new Set(Object.values(V).map(v=>v.url));
+  const pool=Object.keys(KINDS).flatMap(k=>(acc?.[k]||[]).map(u=>({u,k}))).filter(x=>!used.has(x.u));
+  shuffle(pool);
+  for(const x of pool.slice(0,n))await gref().collection('videos').add({owner:me,url:x.u,kind:x.k,added:Date.now()}).catch(()=>{});
+}
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+
+/* ---------- watching screen (shared by multiplayer and solo) ---------- */
+function watchSide(title,sub){
+  return `<div class="panel">
+    <h2>${esc(title)}</h2><p class="mute small">${esc(sub)}</p>
+    <div class="row" style="margin-bottom:10px"><button class="ghost" id="snd">Sound on</button><button class="pink" id="skip">Skip to vote</button></div>
+    <p class="mute small">The vote opens by itself when the video ends. No sound? Tap the video once.</p>
+   </div>`;
+}
+function bindWatch(key){
+  $('#snd')&&($('#snd').onclick=()=>{send('unMute');send('play')});
+  $('#skip')&&($('#skip').onclick=()=>finishVideo(key));
+}
+const canPlay=(key,url)=>!!vidId(url)&&!playerErr[key];
+
+/* ---------- solo ---------- */
+function startSolo(){
+  const pool=Object.keys(KINDS).flatMap(k=>(acc?.[k]||[]).map(u=>({u,k})));
+  const kinds=Object.keys(KINDS).filter(k=>(acc?.[k]||[]).length);
+  if(!pool.length){accOpen=true;accMsg='Solo mode uses your own TikTok videos. Connect your files first.';return render()}
+  if(kinds.length<2){err='Solo needs at least two kinds of videos (for example liked and saved). Add another TikTok file in Connect TikTok.';return render()}
+  solo={list:shuffle(pool).slice(0,size),i:0,answers:[],kinds,id:Date.now()};err='';render();
+}
+function soloView(){
+  const {list,i,answers,kinds}=solo;
+  const right=answers.filter((a,n)=>a===list[n].k).length;
+  let streak=0;for(let n=answers.length-1;n>=0&&answers[n]===list[n].k;n--)streak++;
+  if(i>=list.length){
+    curKey='';
+    const by=kinds.map(k=>{const idx=list.map((x,n)=>x.k===k?n:-1).filter(n=>n>=0);return {k,t:idx.length,r:idx.filter(n=>answers[n]===k).length}});
+    const pct=Math.round(right/list.length*100);
+    show(phoneCard({num:'Solo run finished',kind:kinds[0],big:pct+'%',sub:pct>=80?'You really know your own feed.':pct>=50?'Not bad. Your thumb has a mind of its own.':'Who is even running this account?'}),
+     `<div class="panel"><h2>${right} of ${list.length} right</h2>
+      <p class="score" style="font-size:28px;margin-bottom:14px">${right*100} pts</p>
+      <ul class="list">${by.map(b=>`<li><span class="tag b-${b.k}">${KINDS[b.k]}</span><span class="grow">${b.r} of ${b.t} spotted</span></li>`).join('')}</ul>
+      <div class="row"><button class="pink" id="again">Play again</button><button class="ghost" id="quit">Back</button></div></div>`);
+    $('#again').onclick=startSolo;$('#quit').onclick=()=>{solo=null;render()};
+    return;
+  }
+  const cur=list[i],ans=answers[i],key=`s${solo.id}-${i}`;curKey=key;
+  if(!watched[key]&&canPlay(key,cur.u)&&!ans){
+    show(playerHTML(cur.u),watchSide(`Video ${i+1} of ${list.length}`,'Did you like it, save it or repost it? Watch first.')+quitBtn());
+    bindWatch(key);$('#quit').onclick=()=>{solo=null;render()};return;
+  }
+  show(phoneCard({num:`Video ${i+1} of ${list.length}`,kind:ans?cur.k:null,sub:ans?(ans===cur.k?'Right! You remembered.':`Nope, you ${KINDS[cur.k].toLowerCase()} this one.`):'Did you like it, save it or repost it?',link:!canPlay(key,cur.u)&&/^https:\/\//.test(cur.u)?cur.u:'',replay:canPlay(key,cur.u)}),
+   `<div class="panel">
+    <h2>${ans?(ans===cur.k?'Correct':'Not quite'):'What did you do with it?'}</h2>
+    <p class="mute small">+100 for each right answer.</p>
+    <div class="seg" style="grid-template-columns:repeat(${kinds.length},minmax(0,1fr))">${kinds.map(k=>`<button data-g="${k}" ${ans?'disabled':''} style="${ans&&k===cur.k?'opacity:1;background:var(--cy);color:#0c0c12;border-color:var(--cy)':ans===k?'opacity:1;background:var(--pk);color:#fff;border-color:var(--pk)':''}" aria-pressed="${ans===k}">${KINDS[k]}</button>`).join('')}</div>
+    ${ans?`<button class="pink" id="nx" style="width:100%">${i+1>=list.length?'See results':'Next video'}</button>`:''}
+    <ul class="list" style="margin-top:18px">
+     <li><span class="grow">Score</span><span class="score">${right*100}</span></li>
+     <li><span class="grow">Streak</span><span class="score">${streak}</span></li>
+     <li><span class="grow">Right so far</span><span class="score">${right} / ${answers.length}</span></li>
+    </ul>${quitBtn()}</div>`);
+  app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{solo.answers[i]=b.dataset.g;render()});
+  $('#nx')&&($('#nx').onclick=()=>{solo.i++;render()});
+  $('#replay')&&($('#replay').onclick=()=>{watched[key]=false;lastStage='';render()});
+  $('#quit').onclick=()=>{solo=null;render()};
+}
+const quitBtn=()=>`<button class="ghost" id="quit" style="margin-top:10px">${G?'Leave':'Quit'}</button>`;
+
+function joinName(){
+  app.innerHTML=`<div class="panel" style="max-width:460px"><h2>Join game ${esc(code)}</h2>
+   <label for="nm">Your name</label><input id="nm" maxlength="18" value="${esc(ls.get('wli-name')||'')}">
+   <div class="row"><button class="pink" id="go">Join</button><button class="ghost" id="leave">Back</button></div><p class="err">${esc(err)}</p></div>`;
+  $('#go').onclick=async()=>{const n=$('#nm').value.trim();if(!n){err='Type a name first.';return render()}await addMe(n)};
+  $('#leave').onclick=leave;
+}
+
+function phoneCard({num,kind,big,sub,link,mine,replay}){
+  return `<div class="phone pop">
+   <div class="num">${esc(num)}</div>
+   ${big?`<div class="big">${esc(big)}</div>`:''}
+   ${kind?`<span class="badge b-${kind}">${KINDS[kind].toUpperCase()}</span>`:`<span class="badge" style="background:#2c2c3a;color:#fff">? ? ?</span>`}
+   <p style="max-width:240px">${esc(sub)}</p>
+   ${replay?`<button class="ghost" id="replay">Watch again</button>`:''}
+   ${link?`<a class="btn pink" href="${esc(link)}" target="_blank" rel="noopener">Watch on TikTok ↗</a>`:''}
+   ${mine?`<p class="small" style="color:var(--am);margin-top:14px">This one is yours. Act natural.</p>`:''}
+   <div class="rail">${Object.keys(ICON).map(k=>`<span class="${k===kind?'on':''}"><svg viewBox="0 0 24 24">${ICON[k]}</svg></span>`).join('')}</div>
+  </div>`;
+}
+
+/* ---------- multiplayer screens ---------- */
+function collect(){
+  curKey='';lastStage='';
+  const mine=Object.entries(V).filter(([,v])=>v.owner===me);
+  const total=Object.keys(V).length,isHost=G.host===me,full=total>=G.count;
+  const pool=acc?(acc.liked||[]).length+(acc.saved||[]).length+(acc.reposted||[]).length:0;
+  const fair=Math.ceil(G.count/Math.max(1,players().length)),dn=Math.max(1,Math.min(G.count-total,fair-mine.length>0?fair-mine.length:1));
+  app.innerHTML=`<div class="grid">
+   <div class="panel">
+    <h2>Add your videos</h2>
+    <p class="mute small">${total} of ${G.count} videos in.</p>
+    <div class="bar"><i style="width:${Math.min(100,total/G.count*100)}%"></i></div>
+    ${full?`<div class="note">The pile is full. Waiting for the host to start.</div>`:`
+    ${pool?`<div class="note" style="background:#25f4ee14;border-color:#25f4ee55"><p>Your TikTok is linked: ${pool} videos to pick from.</p><button id="deal">Deal ${dn} random video${dn===1?'':'s'} from my TikTok</button></div>`
+      :`<p class="small"><button class="ghost" id="link" style="min-height:40px;padding:8px 14px">Connect your TikTok</button> <span class="mute">to deal videos automatically, or paste links below.</span></p>`}
+    <label for="url">TikTok link</label><input id="url" inputmode="url" placeholder="https://www.tiktok.com/@…/video/…" autocomplete="off">
+    <div class="seg k">${Object.keys(KINDS).map(k=>`<button data-k="${k}" aria-pressed="${k===kind}">${KINDS[k]}</button>`).join('')}</div>
+    <button class="pink" id="add" style="width:100%">Add video</button><p class="err">${esc(err)}</p>`}
+    <h2 style="font-size:18px;margin-top:8px">Your videos (${mine.length})</h2>
+    ${mine.length?`<ul class="list">${mine.map(([id,v])=>`<li><span class="tag b-${v.kind}">${KINDS[v.kind]}</span><span class="grow small mute">${esc(v.url)}</span><button class="x" data-del="${esc(id)}" aria-label="Remove">×</button></li>`).join('')}</ul>`:`<p class="mute small">None yet. Others can't see your links until they're played.</p>`}
+   </div>
+   <div class="panel">
+    <h2>Players (${players().length})</h2>
+    <ul class="list">${players().map(p=>{const n=Object.values(V).filter(v=>v.owner===p).length;return `<li>${av(p)}<span class="grow">${esc(name(p))}${p===me?' (you)':''}${p===G.host?' · host':''}${P[p].handle?`<br><span class="small mute">@${esc(P[p].handle)}</span>`:''}</span><span class="small mute">${n} video${n===1?'':'s'}</span></li>`}).join('')}</ul>
+    <p class="mute small">Friends open this website and join with code <b style="color:var(--cy)">${esc(code)}</b>.</p>
+    ${isHost?`<button id="start" style="width:100%" ${total<2||players().length<2?'disabled':''}>Start with ${Math.min(total,G.count)} video${total===1?'':'s'}</button>
+    <p class="mute small" style="margin-top:8px">Needs at least 2 players and 2 videos.</p>`:`<p class="mute">The host starts the game.</p>`}
+    <button class="ghost" id="leave" style="margin-top:12px">Leave game</button>
+   </div></div>`;
+  app.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;render()});
+  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>gref().collection('videos').doc(b.dataset.del).delete().catch(()=>{}));
+  $('#add')&&($('#add').onclick=addVideo);
+  $('#deal')&&($('#deal').onclick=e=>{e.target.disabled=true;deal(dn)});
+  $('#link')&&($('#link').onclick=()=>{accOpen=true;render()});
+  $('#url')&&($('#url').onkeydown=e=>{if(e.key==='Enter')addVideo()});
+  $('#start')&&($('#start').onclick=start);
+  $('#leave').onclick=leave;
+}
+
+function round(){
+  const r=G.round,vid=V[G.order[r]];
+  if(!vid){app.innerHTML=`<p class="mute">Loading video…</p>`;lastStage='';return}
+  const key=`g${code}-${G.started||0}-${r}`;curKey=key;
+  const reveal=G.phase==='reveal',isHost=G.host===me,mine=vid.owner===me;
+  const vs=Object.values(VO).filter(x=>x.round===r&&x.voter!==vid.owner);
+  const myVote=VO[`r${r}-${me}`]?.pick;
+  const voters=players().filter(p=>p!==vid.owner),voted=new Set(vs.map(x=>x.voter));
+  const sc=scores();
+  const verb=KINDS[vid.kind].toLowerCase();
+  const playable=canPlay(key,vid.url);
+  const scoreList=`<h2 style="font-size:18px;margin-top:22px">Scores</h2>
+    <ul class="list">${players().sort((a,b)=>sc[b]-sc[a]).map(p=>`<li>${av(p)}<span class="grow">${esc(name(p))}${voted.has(p)&&!reveal?' ✓':''}</span><span class="score">${sc[p]||0}</span></li>`).join('')}</ul>`;
+  if(!reveal&&playable&&!watched[key]){
+    show(playerHTML(vid.url),watchSide(`Video ${r+1} of ${G.order.length}`,mine?'This one is yours. Act natural.':`Someone ${verb} this. Whose is it?`)
+      +`<p class="mute small" style="margin-top:12px">${voted.size} of ${voters.length} voted.</p>`);
+    bindWatch(key);return;
+  }
+  show(phoneCard({num:`Video ${r+1} of ${G.order.length}`,kind:vid.kind,big:reveal?name(vid.owner):'',sub:reveal?`${verb} this one.`:`Someone ${verb} this. Whose is it?`,link:!playable&&/^https:\/\//.test(vid.url)?vid.url:'',replay:playable,mine:mine&&!reveal}),
+   `<div class="panel">
+    ${reveal?`<h2>It was ${esc(name(vid.owner))}!</h2>
+      <p class="mute small">${vs.filter(x=>x.pick===vid.owner).length} of ${vs.length} guessed right.</p>
+      <div class="chips" style="margin-bottom:18px">${players().map(p=>{const pk=vs.filter(x=>x.pick===p).map(x=>name(x.voter));return `<div class="chip ${p===vid.owner?'owner':''}">${av(p)}<span><span>${esc(name(p))}</span><br><span class="small mute">${pk.length?esc(pk.join(', ')):'no votes'}</span></span></div>`}).join('')}</div>`
+    :mine?`<h2>Shh, it's yours</h2><p class="mute">Everyone else is voting. ${voted.size} of ${voters.length} done.</p>`
+    :`<h2>Who ${esc(verb)} it?</h2><p class="mute small">Tap a player. You can change your vote until the reveal. ${voted.size} of ${voters.length} voted.</p>
+      <div class="chips" style="margin-bottom:18px">${players().map(p=>`<button class="chip" data-v="${esc(p)}" aria-pressed="${myVote===p}">${av(p)}${esc(name(p))}${p===me?' (me)':''}</button>`).join('')}</div>`}
+    ${isHost?(reveal?`<button class="pink" id="next" style="width:100%">${r+1>=G.order.length?'See final scores':'Next video'}</button>`:`<button id="rev" style="width:100%">Reveal${voted.size<voters.length?` (${voters.length-voted.size} still voting)`:''}</button>`):`<p class="mute small">${reveal?'Waiting for the host to go on.':'The answer shows once everyone has voted.'}</p>`}
+    ${scoreList}</div>`);
+  app.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>vote(b.dataset.v));
+  $('#replay')&&($('#replay').onclick=()=>{watched[key]=false;lastStage='';render()});
+  $('#rev')&&($('#rev').onclick=()=>gref().update({phase:'reveal'}));
+  $('#next')&&($('#next').onclick=()=>gref().update(r+1>=G.order.length?{phase:'end'}:{round:r+1,phase:'play'}));
+  // auto-reveal: the host's phone reveals as soon as everyone has voted
+  if(isHost&&!reveal&&voters.length&&voted.size>=voters.length)gref().update({phase:'reveal'}).catch(()=>{});
+}
+
+function end(){
+  curKey='';
+  const sc=scores(),order=players().sort((a,b)=>sc[b]-sc[a]),top=order[0];
+  show(phoneCard({num:`${G.order.length} videos played`,kind:'liked',big:name(top),sub:'knows the group best. Or has the most suspicious feed.'}),
+   `<div class="panel"><h2>Final scores</h2>
+    <ul class="list podium">${order.map((p,i)=>`<li><b style="width:22px">${i+1}</b>${av(p)}<span class="grow">${esc(name(p))}</span><span class="score">${sc[p]||0}</span></li>`).join('')}</ul>
+    <div class="row">${G.host===me?`<button class="pink" id="again">Play again</button>`:''}<button class="ghost" id="leave">Leave</button></div></div>`);
+  $('#again')&&($('#again').onclick=again);
+  $('#leave').onclick=leave;
+}
+
+/* ---------- multiplayer actions ---------- */
+const gref=()=>db.doc('games/'+code);
+async function create(){
+  const n=$('#nm').value.trim();if(!n){err='Type your name first.';return render()}
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let c='';for(let i=0;i<4;i++)c+=A[Math.floor(Math.random()*A.length)];
+  try{await db.doc('games/'+c).set({host:me,count:size,phase:'collect',order:[],round:0,created:Date.now()})}catch(e){err='Could not create the game: '+(e.code||e.message||'error');return render()}
+  code=c;ls.set('wli-code',c);ls.set('wli-name',n);err='';
+  await db.doc(`games/${c}/players/${me}`).set({name:n,handle:acc?.handle||'',joined:Date.now()}).catch(()=>{});
+  enter();
+}
+async function join(raw){
+  const c=String(raw||'').trim().toUpperCase();const n=$('#nm')?.value.trim();
+  if(!/^[A-Z]{4}$/.test(c)){err='Codes are 4 letters.';return render()}
+  if(n)ls.set('wli-name',n);
+  const s=await db.doc('games/'+c).get().catch(()=>null);
+  if(!s||!s.exists){err='No game with that code.';return render()}
+  code=c;ls.set('wli-code',c);err='';enter();
+}
+async function addMe(n){
+  ls.set('wli-name',n);
+  try{await gref().collection('players').doc(me).set({name:n,handle:acc?.handle||'',joined:Date.now()});err=''}catch(e){err='Could not join: '+(e.code||'error');render()}
+}
+async function addVideo(){
+  const u=$('#url').value.trim();
+  if(!/^https:\/\/([a-z0-9-]+\.)*tiktokv?\.com\//i.test(u)){err='That doesn’t look like a TikTok link.';return render()}
+  if(Object.keys(V).length>=G.count){err='The pile is already full.';return render()}
+  if(Object.values(V).some(v=>v.url===u)){err='That video is already in.';return render()}
+  err='';$('#url').value='';
+  try{await gref().collection('videos').add({owner:me,url:u,kind,added:Date.now()})}catch(e){err='Could not add it. Try again.';render()}
+}
+async function start(){
+  const ids=shuffle(Object.keys(V));
+  await gref().update({order:ids.slice(0,G.count),round:0,phase:'play',started:Date.now()}).catch(()=>{});
+}
+async function vote(p){await gref().collection('votes').doc(`r${G.round}-${me}`).set({round:G.round,voter:me,pick:p}).catch(()=>{})}
+async function again(){
+  for(const id of Object.keys(V))await gref().collection('videos').doc(id).delete().catch(()=>{});
+  for(const id of Object.keys(VO))await gref().collection('votes').doc(id).delete().catch(()=>{});
+  await gref().update({phase:'collect',order:[],round:0}).catch(()=>{});
+}
+function leave(){
+  if(G&&G.phase==='collect')gref().collection('players').doc(me).delete().catch(()=>{});
+  subs.forEach(u=>u());subs=[];G=null;P={};V={};VO={};code=null;ls.set('wli-code',null);err='';render();
+}
+function enter(){
+  subs.forEach(u=>u());subs=[];
+  const g=gref();
+  const t=setTimeout(()=>{if(!G){err='Can’t reach the game right now.';render()}},10000);
+  subs.push(g.onSnapshot(s=>{clearTimeout(t);if(s.exists){G=s.data()}else if(!s.metadata.fromCache){G=null;code=null;ls.set('wli-code',null)}render()},()=>{clearTimeout(t)}));
+  const coll=(name,set)=>subs.push(g.collection(name).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());set(o);render()},()=>{}));
+  coll('players',o=>P=o);coll('videos',o=>V=o);coll('votes',o=>VO=o);
+}
+
+/* ---------- Firebase wrapper ---------- */
+async function connectFirebase(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey))throw new Error('Firebase is not configured yet.');
+  const [{initializeApp},A,F]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js'),import(FB+'firebase-firestore.js')]);
+  const fapp=initializeApp(cfg),auth=A.getAuth(fapp),fs=F.getFirestore(fapp);
+  const cred=await A.signInAnonymously(auth);
+  const wrapDoc=ref=>({
+    get:async()=>{const s=await F.getDoc(ref);return{exists:s.exists(),data:()=>s.data()}},
+    set:d=>F.setDoc(ref,d),update:d=>F.updateDoc(ref,d),delete:()=>F.deleteDoc(ref),
+    onSnapshot:(n,e)=>F.onSnapshot(ref,s=>n({exists:s.exists(),data:()=>s.data(),metadata:s.metadata}),e),
+    collection:c=>wrapCol(F.collection(ref,c))
+  });
+  const wrapCol=ref=>({doc:id=>wrapDoc(F.doc(ref,id)),add:d=>F.addDoc(ref,d),onSnapshot:(n,e)=>F.onSnapshot(ref,n,e)});
+  return {db:{doc:p=>wrapDoc(F.doc(fs,p))},uid:cred.user.uid};
+}
+
+render();
+(async()=>{
+  try{const c=await connectFirebase();db=c.db;me=c.uid}
+  catch(e){db=null;bootErr=e?.message||String(e)}
+  if(!me){me=ls.get('wli-me');if(!me){me='p'+Math.random().toString(36).slice(2,10);ls.set('wli-me',me)}}
+  booted=true;
+  if(db&&code)enter();else render();
+})();
+}
+</script>
+</body>
+</html>
